@@ -2,10 +2,12 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
-import './styles.css';
-import './account.css';
-import './discovery.css';
-import './pages/player-features.css';
+import './styles/base.css';
+import './styles/account.css';
+import './styles/discovery.css';
+import './styles/player-features.css';
+import './styles/activity.css';
+import './styles/vendor-workspace.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>,

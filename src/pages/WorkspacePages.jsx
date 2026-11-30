@@ -1,12 +1,37 @@
-import { useEffect, useState } from 'react';
+import { lazy, useEffect, useState } from 'react';
 import { Link, Route, Routes } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import WorkspaceFrame from '../components/WorkspaceFrame';
 import { Button, Card, Field } from '../components/ui';
 import { apiRequest } from '../services/apiClient';
-import { PlayerDiscoveryPage, VenueDetailPage } from './PlayerDiscoveryPages';
-import { PlayerBookingDetailPage, PlayerBookingsPage } from './PlayerBookingPages';
-import { ChatInboxPage, ConversationPage, CreateRoomPage, LeaderboardsPage, RoomDetailPage, RoomsPage, TournamentDetailPage, TournamentsPage } from './PlayerCommunityPages';
+const PlayerDiscoveryPage = lazy(() => import('./PlayerDiscoveryPages').then(module => ({ default: module.PlayerDiscoveryPage })));
+const VenueDetailPage = lazy(() => import('./PlayerDiscoveryPages').then(module => ({ default: module.VenueDetailPage })));
+const PlayerBookingsPage = lazy(() => import('./PlayerBookingPages').then(module => ({ default: module.PlayerBookingsPage })));
+const PlayerBookingDetailPage = lazy(() => import('./PlayerBookingPages').then(module => ({ default: module.PlayerBookingDetailPage })));
+const ChatInboxPage = lazy(() => import('./PlayerCommunityPages').then(module => ({ default: module.ChatInboxPage })));
+const CreateRoomPage = lazy(() => import('./PlayerCommunityPages').then(module => ({ default: module.CreateRoomPage })));
+const LeaderboardsPage = lazy(() => import('./PlayerCommunityPages').then(module => ({ default: module.LeaderboardsPage })));
+const RoomDetailPage = lazy(() => import('./PlayerCommunityPages').then(module => ({ default: module.RoomDetailPage })));
+const RoomsPage = lazy(() => import('./PlayerCommunityPages').then(module => ({ default: module.RoomsPage })));
+const TournamentsPage = lazy(() => import('./PlayerCommunityPages').then(module => ({ default: module.TournamentsPage })));
+const PlayerTournamentDetailPage = lazy(() => import('./PlayerTournamentDetailPage'));
+const ActivityPage = lazy(() => import('./ActivityPages').then(module => ({ default: module.ActivityPage })));
+const ConversationPage = lazy(() => import('./ActivityPages').then(module => ({ default: module.ConversationPage })));
+const VendorDashboardPage = lazy(() => import('./vendor/DashboardPage').then(module => ({ default: module.VendorDashboardPage })));
+const VendorVenuesPage = lazy(() => import('./vendor/VenuePages').then(module => ({ default: module.VendorVenuesPage })));
+const VendorVenueEditorPage = lazy(() => import('./vendor/VenuePages').then(module => ({ default: module.VendorVenueEditorPage })));
+const VendorAddonsPage = lazy(() => import('./vendor/AddonPages').then(module => ({ default: module.VendorAddonsPage })));
+const VendorAvailabilityPage = lazy(() => import('./vendor/AvailabilityPage').then(module => ({ default: module.VendorAvailabilityPage })));
+const VendorWalkInPage = lazy(() => import('./vendor/WalkInPage').then(module => ({ default: module.VendorWalkInPage })));
+const VendorBookingsPage = lazy(() => import('./vendor/BookingPages').then(module => ({ default: module.VendorBookingsPage })));
+const VendorBookingDetailPage = lazy(() => import('./vendor/BookingPages').then(module => ({ default: module.VendorBookingDetailPage })));
+const VendorPaymentInstructionsPage = lazy(() => import('./vendor/PaymentInstructionsPage').then(module => ({ default: module.VendorPaymentInstructionsPage })));
+const VendorReviewsPage = lazy(() => import('./vendor/ReviewPage').then(module => ({ default: module.VendorReviewsPage })));
+const VendorAnalyticsPage = lazy(() => import('./vendor/AnalyticsPage').then(module => ({ default: module.VendorAnalyticsPage })));
+const VendorTournamentsPage = lazy(() => import('./vendor/TournamentPages').then(module => ({ default: module.VendorTournamentsPage })));
+const VendorTournamentCreatePage = lazy(() => import('./vendor/TournamentPages').then(module => ({ default: module.VendorTournamentCreatePage })));
+const VendorTournamentDetailPage = lazy(() => import('./vendor/TournamentPages').then(module => ({ default: module.VendorTournamentDetailPage })));
+const VendorLeaderboardsPage = lazy(() => import('./vendor/TournamentPages').then(module => ({ default: module.VendorLeaderboardsPage })));
 
 function sportCodes(user) {
   if (!Array.isArray(user?.preferredSports)) return [];
@@ -92,12 +117,12 @@ function RoleHome({ role }) {
     <section className="workspace-welcome">
       <p className="account-kicker">{vendor ? 'Venue provider workspace' : 'Player workspace'}</p>
       <h1>{vendor ? `Welcome, ${user.name}` : `Good to see you, ${user.name}`}</h1>
-      <p>{vendor ? 'Your provider account is ready. Venue details, courts, and inventory are set up in the next stage.' : 'Your player account is ready. Venue discovery and bookings are coming in the next stages.'}</p>
+      <p>{vendor ? 'Manage your venues, bookings, court availability, tournaments and customer conversations.' : 'Find a court, manage your reservations, join a game room or tournament, and message venues.'}</p>
       {vendor && verified === 'PENDING' && <div className="status-banner"><strong>Verification pending</strong><span>Your provider profile is pending operator approval. Registration does not publish or create a venue.</span></div>}
     </section>
     <div className="workspace-cards">
       <Card className="workspace-card"><h2>{vendor ? 'Provider account' : 'Your account'}</h2><p>{vendor ? user.vendorProfile?.businessName || 'Business profile' : 'Player profile and sports preferences'}</p><Button as={Link} to="/profile" variant="secondary">View profile</Button></Card>
-      <Card className="workspace-card"><h2>Next steps</h2><p>{vendor ? 'Venue setup will be added in the vendor operations stage.' : 'Explore venues, booking, and community features will be added in later stages.'}</p></Card>
+      {vendor ? <Card className="workspace-card"><h2>Venue operations</h2><p>Update your venue and courts, then review incoming bookings and analytics.</p><Button as={Link} to="/vendor/venues" variant="secondary">Manage venues</Button></Card> : <Card className="workspace-card"><h2>Find your next game</h2><p>Search venues by sport and distance, or explore a public room.</p><Button as={Link} to="/player/venues" variant="secondary">Find venues</Button></Card>}
     </div>
   </WorkspaceFrame>;
 }
@@ -108,10 +133,29 @@ function WorkspacePlaceholder({ role }) {
 }
 
 export function PlayerWorkspace() {
-  return <Routes><Route index element={<RoleHome role="player" />} /><Route path="venues" element={<PlayerDiscoveryPage />} /><Route path="venues/:venueId" element={<VenueDetailPage />} /><Route path="bookings" element={<PlayerBookingsPage />} /><Route path="bookings/:bookingId" element={<PlayerBookingDetailPage />} /><Route path="rooms" element={<RoomsPage />} /><Route path="rooms/new" element={<CreateRoomPage />} /><Route path="rooms/:roomId" element={<RoomDetailPage />} /><Route path="chat" element={<ChatInboxPage />} /><Route path="chat/:conversationId" element={<ConversationPage />} /><Route path="tournaments" element={<TournamentsPage />} /><Route path="tournaments/:tournamentId" element={<TournamentDetailPage />} /><Route path="leaderboards" element={<LeaderboardsPage />} /><Route path="*" element={<WorkspacePlaceholder role="player" />} /></Routes>;
+  return <Routes><Route index element={<RoleHome role="player" />} /><Route path="venues" element={<PlayerDiscoveryPage />} /><Route path="venues/:venueId" element={<VenueDetailPage />} /><Route path="bookings" element={<PlayerBookingsPage />} /><Route path="bookings/:bookingId" element={<PlayerBookingDetailPage />} /><Route path="rooms" element={<RoomsPage />} /><Route path="rooms/new" element={<CreateRoomPage />} /><Route path="rooms/:roomId" element={<RoomDetailPage />} /><Route path="notifications" element={<ActivityPage role="player" />} /><Route path="chat" element={<ChatInboxPage />} /><Route path="chat/:conversationId" element={<ConversationPage role="player" />} /><Route path="tournaments" element={<TournamentsPage />} /><Route path="tournaments/:tournamentId" element={<PlayerTournamentDetailPage />} /><Route path="leaderboards" element={<LeaderboardsPage />} /><Route path="*" element={<WorkspacePlaceholder role="player" />} /></Routes>;
 }
 
 export function VendorWorkspace() {
-  return <Routes><Route index element={<RoleHome role="vendor" />} /><Route path="*" element={<WorkspacePlaceholder role="vendor" />} /></Routes>;
+  return <Routes>
+    <Route index element={<VendorDashboardPage />} />
+    <Route path="venues" element={<VendorVenuesPage />} />
+    <Route path="venues/:venueId" element={<VendorVenueEditorPage />} />
+    <Route path="add-ons" element={<VendorAddonsPage />} />
+    <Route path="availability" element={<VendorAvailabilityPage />} />
+    <Route path="bookings" element={<VendorBookingsPage />} />
+    <Route path="bookings/new" element={<VendorWalkInPage />} />
+    <Route path="bookings/:bookingId" element={<VendorBookingDetailPage />} />
+    <Route path="payment-instructions" element={<VendorPaymentInstructionsPage />} />
+    <Route path="reviews" element={<VendorReviewsPage />} />
+    <Route path="analytics" element={<VendorAnalyticsPage />} />
+    <Route path="tournaments" element={<VendorTournamentsPage />} />
+    <Route path="tournaments/new" element={<VendorTournamentCreatePage />} />
+    <Route path="tournaments/:tournamentId" element={<VendorTournamentDetailPage />} />
+    <Route path="leaderboards" element={<VendorLeaderboardsPage />} />
+    <Route path="notifications" element={<ActivityPage role="vendor" />} />
+    <Route path="chat/:conversationId" element={<ConversationPage role="vendor" />} />
+    <Route path="*" element={<WorkspacePlaceholder role="vendor" />} />
+  </Routes>;
 }
 

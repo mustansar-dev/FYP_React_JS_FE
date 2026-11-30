@@ -13,6 +13,7 @@ const ForgotPasswordPage = lazy(() => import('./pages/AuthPages').then(module =>
 const AccountProfile = lazy(() => import('./pages/WorkspacePages').then(module => ({ default: module.AccountProfile })));
 const PlayerWorkspace = lazy(() => import('./pages/WorkspacePages').then(module => ({ default: module.PlayerWorkspace })));
 const VendorWorkspace = lazy(() => import('./pages/WorkspacePages').then(module => ({ default: module.VendorWorkspace })));
+const ActivityPage = lazy(() => import('./pages/ActivityPages').then(module => ({ default: module.ActivityPage })));
 
 const games = [
   { name: 'Cricket', emoji: '🏏', detail: 'Find your pitch', color: 'gold' },

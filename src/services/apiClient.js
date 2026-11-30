@@ -61,7 +61,7 @@ async function readPayload(response) {
   return payload.data;
 }
 
-async function rawRequest(path, { method = 'GET', body, token, signal } = {}) {
+async function rawRequest(path, { method = 'GET', body, token, signal, headers: requestHeaders } = {}) {
   const multipart = typeof FormData !== 'undefined' && body instanceof FormData;
   const controller = !signal && typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), TIMEOUT_MS) : null;
@@ -72,6 +72,7 @@ async function rawRequest(path, { method = 'GET', body, token, signal } = {}) {
         Accept: 'application/json',
         ...(body === undefined || multipart ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(requestHeaders || {}),
       },
       ...(body === undefined ? {} : { body: multipart ? body : JSON.stringify(body) }),
       ...(signal ? { signal } : controller ? { signal: controller.signal } : {}),

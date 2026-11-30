@@ -30,6 +30,8 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid 
 .button-primary:hover { background: #d2ff78; }
 .button-secondary { color: #f7f9fc; background: #263750; }
 .button-secondary:hover { background: #314661; }
+.button-quiet { color: #157e50; background: transparent; }
+.button-quiet:hover { background: #edf5ef; }
 .hero { padding: 76px 0 68px; }
 .hero-inner { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(440px, 0.95fr); align-items: center; gap: 64px; }
 .eyebrow { margin: 0 0 24px; color: var(--color-lime); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
