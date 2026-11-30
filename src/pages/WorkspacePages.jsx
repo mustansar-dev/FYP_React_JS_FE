@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext';
 import WorkspaceFrame from '../components/WorkspaceFrame';
 import { Button, Card, Field } from '../components/ui';
 import { apiRequest } from '../services/apiClient';
+import { PlayerDiscoveryPage, VenueDetailPage } from './PlayerDiscoveryPages';
 
 function sportCodes(user) {
   if (!Array.isArray(user?.preferredSports)) return [];
@@ -105,7 +106,7 @@ function WorkspacePlaceholder({ role }) {
 }
 
 export function PlayerWorkspace() {
-  return <Routes><Route index element={<RoleHome role="player" />} /><Route path="*" element={<WorkspacePlaceholder role="player" />} /></Routes>;
+  return <Routes><Route index element={<RoleHome role="player" />} /><Route path="venues" element={<PlayerDiscoveryPage />} /><Route path="venues/:venueId" element={<VenueDetailPage />} /><Route path="*" element={<WorkspacePlaceholder role="player" />} /></Routes>;
 }
 
 export function VendorWorkspace() {

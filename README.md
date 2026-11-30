@@ -32,9 +32,11 @@ Webpack writes the production bundle to `dist/`.
 - `src/services/apiClient.js` owns API requests, response parsing and refresh-token rotation.
 - `src/pages/AuthPages.jsx` owns login, registration and password-recovery information.
 - `src/pages/WorkspacePages.jsx` owns player/vendor route shells and profile settings.
+- `src/pages/PlayerDiscoveryPages.jsx` owns player venue search, venue details, reviews and the court booking path.
 - `src/components/WorkspaceFrame.jsx` owns the role-specific navigation shell.
 - `src/components/ui.jsx` contains shared container, card, button and field primitives.
 - `src/styles.css` and `src/account.css` define design tokens, responsive layouts and focus states.
+- `src/discovery.css` styles responsive discovery, venue detail, reviews and booking controls.
 - `webpack.config.js` configures the development server and production build.
 
 The landing page and account screens follow the exported PNG references in `PlaySpot PK - Web App Design/`.
@@ -57,3 +59,11 @@ Player registration reads the active sport catalog from `GET /api/v1/sports`. Ve
 - Protected account settings: `/profile`.
 
 Role checks guide browser navigation only; the backend remains authoritative for authorization.
+
+## Player discovery and booking
+
+- `/player/venues` searches published venues using the backend's `q`, `city`, `sport`, `indoorOutdoor`, `amenities`, `minPricePKR`, `maxPricePKR`, `minRating`, `sort`, `page` and `limit` query fields. Facility selections use the API's all-selected semantics.
+- `/player/venues/:venueId` loads venue details, courts, equipment, facilities, media and reviews. The location link opens the saved address in an external map search; this page does not request GPS or display a live map.
+- Court availability uses `GET /api/v1/courts/:courtId/availability?date=YYYY-MM-DD`. Booking uses `POST /api/v1/bookings` with `courtId`, `date`, `startTime`, `endTime`, rental `addOns` and `paymentMode`. The displayed total is an estimate; the server calculates and returns the authoritative booking total and payment state.
+- Venue reviews load from `GET /api/v1/venues/:venueId/reviews`. Submission uses `POST /api/v1/venues/:venueId/reviews` and requires a completed booking owned by the signed-in player; the API remains authoritative and reports ineligibility/duplicate errors.
+- Discovery and detail load from the real API and show request failures instead of replacing them with sample venues. Booking creation does not claim success unless the response contains a booking ID.
