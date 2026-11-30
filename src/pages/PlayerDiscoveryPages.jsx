@@ -137,8 +137,8 @@ function CourtBooking({ court, equipment }) {
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState('');
   const rentable = useMemo(() => equipment.filter(item => item.active && item.priceMode === 'rental' && item.quantityAvailable > 0 && (!item.sport || item.sport.toLowerCase() === court.sport.toLowerCase())), [equipment, court.sport]);
-  const loadAvailability = useCallback(async () => {
-    setLoading(true); setError(''); setSlot(null); setAvailability(null);
+  const loadAvailability = useCallback(async (preserveError = false) => {
+    setLoading(true); if (!preserveError) setError(''); setSlot(null); setAvailability(null);
     try { setAvailability(await apiRequest(`/courts/${court.id}/availability?date=${encodeURIComponent(date)}`)); }
     catch (e) { setError(e.message); }
     finally { setLoading(false); }
@@ -157,7 +157,7 @@ function CourtBooking({ court, equipment }) {
       if (!booking?.id) throw new Error('The server response did not include a booking confirmation. Refresh your bookings before retrying.');
       setNotice(`Booking ${booking.id} created · ${booking.status.replaceAll('_', ' ')} · ${money(booking.totalPKR)} total. Payment: ${booking.paymentStatus.replaceAll('_', ' ').toLowerCase()}.`);
       setSlot(null); await loadAvailability();
-    } catch (e) { setError(e.message); await loadAvailability(); }
+    } catch (e) { setError(e.message); await loadAvailability(true); }
     finally { setSubmitting(false); }
   }
   return <Card className="court-booking"><div className="court-title"><div><h3>{court.name}</h3><p>{court.sport} · {court.indoorOutdoor} · {court.surface} · {court.conditionRating}/5 condition</p></div><strong>{money(court.hourlyPricePKR)}<small> / hour</small></strong></div>

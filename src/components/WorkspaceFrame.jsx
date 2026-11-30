@@ -16,6 +16,7 @@ const navigation = {
     { to: '/player', label: 'Home', end: true },
     { to: '/player/venues', label: 'Find venues' },
     { to: '/player/rooms', label: 'Games & rooms' },
+    { to: '/player/chat', label: 'Chats' },
     { to: '/player/tournaments', label: 'Tournaments' },
     { to: '/player/bookings', label: 'My bookings' },
     { to: '/profile', label: 'Profile & settings' },

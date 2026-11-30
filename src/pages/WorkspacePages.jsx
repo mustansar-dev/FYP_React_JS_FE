@@ -5,6 +5,8 @@ import WorkspaceFrame from '../components/WorkspaceFrame';
 import { Button, Card, Field } from '../components/ui';
 import { apiRequest } from '../services/apiClient';
 import { PlayerDiscoveryPage, VenueDetailPage } from './PlayerDiscoveryPages';
+import { PlayerBookingDetailPage, PlayerBookingsPage } from './PlayerBookingPages';
+import { ChatInboxPage, ConversationPage, CreateRoomPage, LeaderboardsPage, RoomDetailPage, RoomsPage, TournamentDetailPage, TournamentsPage } from './PlayerCommunityPages';
 
 function sportCodes(user) {
   if (!Array.isArray(user?.preferredSports)) return [];
@@ -106,7 +108,7 @@ function WorkspacePlaceholder({ role }) {
 }
 
 export function PlayerWorkspace() {
-  return <Routes><Route index element={<RoleHome role="player" />} /><Route path="venues" element={<PlayerDiscoveryPage />} /><Route path="venues/:venueId" element={<VenueDetailPage />} /><Route path="*" element={<WorkspacePlaceholder role="player" />} /></Routes>;
+  return <Routes><Route index element={<RoleHome role="player" />} /><Route path="venues" element={<PlayerDiscoveryPage />} /><Route path="venues/:venueId" element={<VenueDetailPage />} /><Route path="bookings" element={<PlayerBookingsPage />} /><Route path="bookings/:bookingId" element={<PlayerBookingDetailPage />} /><Route path="rooms" element={<RoomsPage />} /><Route path="rooms/new" element={<CreateRoomPage />} /><Route path="rooms/:roomId" element={<RoomDetailPage />} /><Route path="chat" element={<ChatInboxPage />} /><Route path="chat/:conversationId" element={<ConversationPage />} /><Route path="tournaments" element={<TournamentsPage />} /><Route path="tournaments/:tournamentId" element={<TournamentDetailPage />} /><Route path="leaderboards" element={<LeaderboardsPage />} /><Route path="*" element={<WorkspacePlaceholder role="player" />} /></Routes>;
 }
 
 export function VendorWorkspace() {
