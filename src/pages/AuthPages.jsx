@@ -123,7 +123,6 @@ function RegistrationForm({ role }) {
     <Card as="section" className="account-card">
       <form className="account-form" onSubmit={submit} noValidate>
         <FormMessage error={error} />
-        {inputError(error) && <p className="field-error-note">{inputError(error)}</p>}
         <div className="form-two-columns">
           <Field id="register-first-name" label="First name" type="text" autoComplete="given-name" required maxLength={60} value={values.firstName} onChange={event => setField('firstName', event.target.value)} />
           <Field id="register-last-name" label="Last name" type="text" autoComplete="family-name" required maxLength={60} value={values.lastName} onChange={event => setField('lastName', event.target.value)} />
