@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { Button, Card, Field } from '../../components/ui';
 import { apiRequest } from '../../services/apiClient';
-import { ErrorCard, VendorPage, formatError, money, rowsOf, useLoad } from './shared';
+import { DAYS, EmptyCard, ErrorCard, VendorPage, formatError, money, rowsOf, useLoad } from './shared';
 
 export function VendorVenuesPage() {
   const { state } = useLocation();

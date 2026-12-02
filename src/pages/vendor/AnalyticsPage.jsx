@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { Button, Card, Field } from '../../components/ui';
 import { apiRequest } from '../../services/apiClient';
-import { ErrorCard, VendorPage, money, todayKey } from './shared';
+import { ErrorCard, VendorPage, money, todayKey, toPKR } from './shared';
 
 function dateInPKT(date) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date); }
 function shiftMonth(day, count) { const date = new Date(`${day}T12:00:00Z`); date.setUTCMonth(date.getUTCMonth() + count); return dateInPKT(date); }

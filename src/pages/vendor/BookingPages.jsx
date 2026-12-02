@@ -10,7 +10,14 @@ export function VendorBookingsPage() {
   const query = new URLSearchParams({ limit: '50' }); if (from) query.set('from', from); if (to) query.set('to', to); if (status) query.set('status', status);
   const result = useLoad(`/vendors/me/bookings?${query.toString()}&refresh=${refreshKey}`, []);
   const all = rowsOf(result.data, 'bookings');
-  const rows = all.filter(item => filter === 'ALL' || (filter === 'PLAYER' && item.source === 'player') || (filter === 'WALK_IN' && item.source === 'walk-in') || (filter === 'TOURNAMENT' && item.source === 'tournament') || (filter === 'CANCELLED' && item.status === 'CANCELLED'));
+  const rows = all.filter(item => filter === 'ALL' || (filter === 'PLAYER' && item.source === 'player') || (filter === 'WALK_IN' && item.source === 'walk-in') || (filter === 'TOURNAMENT' && item.source === 'tournament') || (filter === 'CANCELLED' && item.status === 'CANCELLED')).sort((a, b) => {
+    const now = Date.now();
+    const aUpcoming = new Date(a.startsAt).getTime() >= now && ['PENDING_PAYMENT', 'CONFIRMED'].includes(a.status);
+    const bUpcoming = new Date(b.startsAt).getTime() >= now && ['PENDING_PAYMENT', 'CONFIRMED'].includes(b.status);
+    if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1;
+    if (aUpcoming) return new Date(a.startsAt) - new Date(b.startsAt);
+    return new Date(b.createdAt || b.startsAt) - new Date(a.createdAt || a.startsAt);
+  });
   return <VendorPage title="Bookings" subtitle="Player names, walk-ins and hosted tournament reservations from your venues." actions={<><Button as={Link} to="/vendor/bookings/new" variant="secondary">Record a walk-in</Button><Button variant="secondary" onClick={() => setRefreshKey(value => value + 1)}>Refresh</Button></>}>
     <div className="vendor-filter-bar"><label className="vendor-field" htmlFor="booking-source">Type<select id="booking-source" value={filter} onChange={event => setFilter(event.target.value)}><option value="ALL">All bookings</option><option value="PLAYER">Player</option><option value="TOURNAMENT">Tournament</option><option value="WALK_IN">Walk-in</option><option value="CANCELLED">Cancelled</option></select></label><label className="vendor-field" htmlFor="booking-status">Status<select id="booking-status" value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option>{['PENDING_PAYMENT', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'EXPIRED'].map(value => <option key={value} value={value}>{statusLabel(value)}</option>)}</select></label><Field id="booking-from" label="From" type="date" value={from} onChange={event => setFrom(event.target.value)} /><Field id="booking-to" label="To" type="date" value={to} onChange={event => setTo(event.target.value)} /></div>
     <ErrorCard error={result.error} retry={result.load} />

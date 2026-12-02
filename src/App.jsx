@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Link, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import ProtectedRoute from './auth/ProtectedRoute';
+import { AppearanceProvider } from './auth/AppearanceContext';
 import { AuthProvider, roleName, useAuth } from './auth/AuthContext';
 import WorkspaceFrame from './components/WorkspaceFrame';
 import { Button, Card, Container } from './components/ui';
@@ -11,6 +12,7 @@ const PlayerRegistrationPage = lazy(() => import('./pages/AuthPages').then(modul
 const VendorRegistrationPage = lazy(() => import('./pages/AuthPages').then(module => ({ default: module.VendorRegistrationPage })));
 const ForgotPasswordPage = lazy(() => import('./pages/AuthPages').then(module => ({ default: module.ForgotPasswordPage })));
 const AccountProfile = lazy(() => import('./pages/WorkspacePages').then(module => ({ default: module.AccountProfile })));
+const AccountSettings = lazy(() => import('./pages/WorkspacePages').then(module => ({ default: module.AccountSettings })));
 const PlayerWorkspace = lazy(() => import('./pages/WorkspacePages').then(module => ({ default: module.PlayerWorkspace })));
 const VendorWorkspace = lazy(() => import('./pages/WorkspacePages').then(module => ({ default: module.VendorWorkspace })));
 const ActivityPage = lazy(() => import('./pages/ActivityPages').then(module => ({ default: module.ActivityPage })));
@@ -78,6 +80,7 @@ function AppRoutes() {
     <Route path="/register/vendor" element={<VendorRegistrationPage />} />
     <Route path="/forgot-password" element={<ForgotPasswordPage />} />
     <Route element={<ProtectedRoute />}><Route path="/profile" element={<AccountProfile />} /></Route>
+    <Route element={<ProtectedRoute />}><Route path="/settings" element={<AccountSettings />} /></Route>
     <Route element={<ProtectedRoute role="player" />}><Route path="/player/*" element={<PlayerWorkspace />} /></Route>
     <Route element={<ProtectedRoute role="vendor" />}><Route path="/vendor/*" element={<VendorWorkspace />} /></Route>
     <Route path="*" element={<NotFoundPage />} />
@@ -87,5 +90,5 @@ function AppRoutes() {
 }
 
 export default function App() {
-  return <AuthProvider><AppRoutes /></AuthProvider>;
+  return <AppearanceProvider><AuthProvider><AppRoutes /></AuthProvider></AppearanceProvider>;
 }

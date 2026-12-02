@@ -32,8 +32,8 @@ export function useLoad(path, fallback = null) {
   return { data, setData, loading, error, load };
 }
 
-export function VendorPage({ title, subtitle, kicker = 'Venue operations', actions, children }) {
-  return <WorkspaceFrame role="vendor"><section className="vendor-page"><header className="vendor-heading"><div><p className="account-kicker">{kicker}</p><h1>{title}</h1>{subtitle && <p className="account-subtitle">{subtitle}</p>}</div>{actions && <div className="vendor-heading-actions">{actions}</div>}</header>{children}</section></WorkspaceFrame>;
+export function VendorPage({ title, subtitle, kicker = 'Venue operations', actions, children, className = '' }) {
+  return <WorkspaceFrame role="vendor"><section className={`vendor-page ${className}`.trim()}><header className="vendor-heading"><div><p className="account-kicker">{kicker}</p><h1>{title}</h1>{subtitle && <p className="account-subtitle">{subtitle}</p>}</div>{actions && <div className="vendor-heading-actions">{actions}</div>}</header>{children}</section></WorkspaceFrame>;
 }
 
 export function ErrorCard({ error, retry }) {

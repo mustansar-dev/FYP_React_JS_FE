@@ -22,6 +22,9 @@ module.exports = {
     proxy: [{
       context: ['/api'], target: 'http://127.0.0.1:4000',
       on: { proxyReq: proxyRequest => proxyRequest.removeHeader('origin') },
+    }, {
+      context: ['/socket.io'], target: 'http://127.0.0.1:4000', ws: true,
+      on: { proxyReq: proxyRequest => proxyRequest.removeHeader('origin') },
     }],
   },
 };

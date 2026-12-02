@@ -8,6 +8,7 @@ import './styles/discovery.css';
 import './styles/player-features.css';
 import './styles/activity.css';
 import './styles/vendor-workspace.css';
+import './styles/native-parity.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>,

@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import WorkspaceFrame from '../components/WorkspaceFrame';
 import { Button, Card } from '../components/ui';
-import { apiRequest } from '../services/apiClient';
+import { apiRequest, getAccessToken, getSocketUrl } from '../services/apiClient';
 
 const shortTime = value => {
   const date = new Date(value);
@@ -98,6 +98,26 @@ export function ActivityPage({ role }) {
   const [tab, setTab] = useState('UPDATES');
   const [actionError, setActionError] = useState('');
   const activity = useActivityData();
+  useEffect(() => {
+    if (!user?.id || !getAccessToken()) return undefined;
+    let active = true;
+    let authRetrying = false;
+    let socket;
+    import('socket.io-client').then(({ io }) => {
+      if (!active) return;
+      socket = io(getSocketUrl(), { auth: { token: getAccessToken() }, reconnection: true, reconnectionAttempts: 8, timeout: 10000 });
+      socket.on('notification:new', notification => {
+        if (notification?.id) activity.setNotifications(current => current.some(item => item.id === notification.id) ? current : [notification, ...current]);
+      });
+      socket.on('connect_error', async () => {
+        if (!active || authRetrying) return;
+        authRetrying = true;
+        try { await apiRequest('/auth/me'); if (active && getAccessToken()) { socket.auth = { token: getAccessToken() }; socket.connect(); } }
+        catch { /* The persisted activity list remains available. */ }
+      });
+    }).catch(() => { /* REST refresh on focus remains available. */ });
+    return () => { active = false; socket?.removeAllListeners(); socket?.disconnect(); };
+  }, [activity.setNotifications, user?.id]);
   const updates = useMemo(() => activity.notifications
     .filter(item => item.type !== 'CHAT')
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))), [activity.notifications]);
@@ -196,11 +216,14 @@ function setConversationsRead(activity) {
 
 export function ConversationPage({ role = 'player' }) {
   const { conversationId } = useParams();
+  const socketRef = useRef(null);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [historyReady, setHistoryReady] = useState(false);
+  const [realtime, setRealtime] = useState('connecting');
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -209,16 +232,63 @@ export function ConversationPage({ role = 'player' }) {
       const result = await apiRequest(`/conversations/${encodeURIComponent(conversationId)}/messages?limit=100`);
       setMessages(Array.isArray(result) ? result : result?.messages || []);
     } catch (requestError) { setError(requestError.message); }
-    finally { setLoading(false); }
+    finally { setLoading(false); setHistoryReady(true); }
   }, [conversationId]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (!historyReady || !getAccessToken()) return undefined;
+    let active = true;
+    let authRetrying = false;
+    let socket;
+    import('socket.io-client').then(({ io }) => {
+      if (!active) return;
+      socket = io(getSocketUrl(), { auth: { token: getAccessToken() }, reconnection: true, reconnectionAttempts: 8, timeout: 10000 });
+      socketRef.current = socket;
+      const joinConversation = () => socket.emit('chat:join', { conversationId }, response => {
+        if (!active) return;
+        if (response?.success) setRealtime('connected');
+        else { setRealtime('offline'); setError('Live chat could not join this conversation. You can still send messages.'); }
+      });
+      const receiveMessage = message => setMessages(current => current.some(item => item.id === message?.id) ? current : [...current, message]);
+      const onConnect = () => { setRealtime('connecting'); joinConversation(); };
+      const onDisconnect = () => { if (active) setRealtime('offline'); };
+      const onConnectError = async () => {
+        if (!active) return;
+        setRealtime('offline');
+        if (authRetrying) return;
+        authRetrying = true;
+        try {
+          await apiRequest('/auth/me');
+          if (active && getAccessToken()) { socket.auth = { token: getAccessToken() }; socket.connect(); }
+        } catch { /* Persisted REST history and sending remain available. */ }
+      };
+      socket.on('connect', onConnect);
+      socket.on('disconnect', onDisconnect);
+      socket.on('connect_error', onConnectError);
+      socket.on('chat:message:new', receiveMessage);
+    }).catch(() => { if (active) setRealtime('offline'); });
+    return () => { active = false; socket?.removeAllListeners(); socket?.disconnect(); socketRef.current = null; };
+  }, [conversationId, historyReady]);
   async function send(event) {
     event.preventDefault();
     if (!draft.trim()) return;
     setSending(true);
     setError('');
     try {
-      await apiRequest(`/conversations/${encodeURIComponent(conversationId)}/messages`, { method: 'POST', body: { body: draft.trim() } });
+      const body = draft.trim();
+      // Socket.IO is preferred when available; REST remains the supported fallback.
+      // The live server validates membership and message content on the same backend service.
+      if (realtime === 'connected') {
+        const socket = socketRef.current;
+        if (socket?.connected) {
+          const response = await new Promise((resolve, reject) => socket.timeout(8000).emit('chat:message', { conversationId, body }, (timeoutError, result) => timeoutError ? reject(timeoutError) : resolve(result)));
+          if (!response?.success || !response.data) throw new Error('The message was not accepted. Please try again.');
+          setMessages(current => current.some(item => item.id === response.data.id) ? current : [...current, response.data]);
+          setDraft('');
+          return;
+        }
+      }
+      await apiRequest(`/conversations/${encodeURIComponent(conversationId)}/messages`, { method: 'POST', body: { body } });
       setDraft('');
       await load();
     } catch (requestError) { setError(requestError.message); }
@@ -227,6 +297,7 @@ export function ConversationPage({ role = 'player' }) {
   return <WorkspaceFrame role={role}><section className="feature-page conversation-page">
     <Link className="back-link" to={`/${role}/notifications`}>← Notifications and chats</Link>
     <div className="feature-heading"><div><p className="account-kicker">Persisted PlaySpot chat</p><h1>Conversation</h1><p className="account-subtitle">Messages load from the server and refresh after sending.</p></div><Button variant="secondary" onClick={load} disabled={loading}>Refresh</Button></div>
+    <p className={`chat-connection-status ${realtime === 'connected' ? 'is-connected' : ''}`} role="status"><span aria-hidden="true" />{realtime === 'connected' ? 'Live chat connected' : realtime === 'connecting' ? 'Connecting to live chat…' : 'Live chat unavailable · messages use server sync'}</p>
     {error && <div role="alert" className="form-message form-message-error">{error} <button type="button" className="text-button" onClick={load}>Try again</button></div>}
     {loading ? <Card className="feature-card">Loading messages…</Card> : <Card className="feature-card conversation-card">
       <div className="chat-messages" aria-live="polite">{messages.length ? messages.map(message => <article key={message.id} className="message-bubble"><strong>{message.senderName || 'PlaySpot member'}</strong><time dateTime={message.createdAt}>{shortTime(message.createdAt)}</time><p>{message.body}</p></article>) : <p className="empty-inline">No messages in this conversation yet.</p>}</div>

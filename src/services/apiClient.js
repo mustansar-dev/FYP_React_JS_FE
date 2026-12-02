@@ -41,6 +41,13 @@ export function clearSession() {
   try { window.sessionStorage.removeItem(REFRESH_KEY); } catch { /* Storage may be unavailable. */ }
 }
 
+export function getAccessToken() { return accessToken; }
+
+export function getSocketUrl() {
+  if (/^https?:\/\//i.test(API_BASE_URL)) return new URL(API_BASE_URL).origin;
+  return window.location.origin;
+}
+
 function getRefreshToken() {
   try { return window.sessionStorage.getItem(REFRESH_KEY) || memoryRefreshToken; }
   catch { return memoryRefreshToken; }

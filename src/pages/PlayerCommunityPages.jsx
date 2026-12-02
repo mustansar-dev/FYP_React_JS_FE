@@ -6,10 +6,12 @@ import { Button, Card } from '../components/ui';
 import { apiRequest } from '../services/apiClient';
 
 const money = paisa => `PKR ${(Number(paisa || 0) / 100).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
-const label = value => String(value || '').replaceAll('_', ' ').toLowerCase().replace(/^\w/, character => character.toUpperCase());
+const label = value => String(value || '').replaceAll('_', ' ').replaceAll('-', ' ').toLowerCase().replace(/^\w/, character => character.toUpperCase());
 const dateTime = value => value ? new Date(value).toLocaleString() : 'Time not available';
 const rowsOf = (value, key) => Array.isArray(value) ? value : Array.isArray(value?.[key]) ? value[key] : [];
 const errorText = error => [error?.message || 'The request could not be completed.', ...(Array.isArray(error?.details) ? error.details.map(item => `${item.field ? `${item.field}: ` : ''}${item.message}`) : [])].join(' ');
+const localDateInput = () => { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const dateInZone = timeZone => new Intl.DateTimeFormat('en-CA', { timeZone: timeZone || 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 function useData(path, fallback = null) {
   const [data, setData] = useState(fallback); const [error, setError] = useState(''); const [loading, setLoading] = useState(true);
@@ -29,21 +31,46 @@ function Page({ title, kicker = 'Player community', subtitle, children, actions 
 
 export function RoomsPage() {
   const rooms = useData('/game-rooms?limit=50', []); const mine = useData('/game-rooms/me', []);
-  const list = rowsOf(rooms.data, 'rooms'); const myIds = new Set(rowsOf(mine.data, 'rooms').map(item => item.id));
-  return <Page title="Games & rooms" subtitle="Find a match, join a room, or organize a game." actions={<><Button as={Link} to="/player/rooms/new">Create a room</Button><Button variant="secondary" onClick={() => Promise.all([rooms.load(), mine.load()])}>Refresh</Button></>}>
-    {rooms.loading ? <Card className="feature-card">Loading public rooms…</Card> : rooms.error ? <Card className="feature-card"><div role="alert" className="form-message form-message-error">{rooms.error}</div><Button onClick={rooms.load}>Try again</Button></Card> : list.length ? <div className="feature-grid">{list.map(room => <Card className="feature-card" key={room.id}><p className="account-kicker">{room.sport?.name || 'Game room'} · {label(room.visibility)}</p><h2>{room.title}</h2><p>{room.locationLabel} · {dateTime(room.startsAt)}</p><p>{room.memberCount}/{room.capacity} players · {money(room.perPlayerSharePaisa)} estimated share</p><Button as={Link} to={`/player/rooms/${room.id}`} variant="secondary">{myIds.has(room.id) ? 'Open room' : 'View and join'}</Button></Card>)}</div> : <Card className="feature-empty feature-card"><h2>No public rooms open</h2><p>Check back later or create a new game.</p></Card>}
+  const [visibility, setVisibility] = useState('ALL'); const [sportFilter, setSportFilter] = useState('ALL'); const [timeFilter, setTimeFilter] = useState('ALL'); const [query, setQuery] = useState('');
+  const mineRows = rowsOf(mine.data, 'rooms'); const myIds = new Set(mineRows.map(item => item.id));
+  const combined = [...new Map([...rowsOf(rooms.data, 'rooms'), ...mineRows].map(item => [item.id, item])).values()];
+  const sportOptions = [...new Set(combined.map(item => item.sport?.name).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const now = new Date(); const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()); const startOfWeek = new Date(startOfToday); startOfWeek.setDate(startOfWeek.getDate() + 7);
+  const list = combined.filter(item => {
+    if (!['OPEN', 'FULL'].includes(item.status)) return false;
+    if (visibility !== 'ALL' && item.visibility !== visibility) return false;
+    if (sportFilter !== 'ALL' && item.sport?.name !== sportFilter) return false;
+    const start = new Date(item.startsAt);
+    if (timeFilter === 'TODAY' && (start < now || start < startOfToday || start >= new Date(startOfToday.getTime() + 86400000))) return false;
+    if (timeFilter === 'WEEK' && (start < now || start >= startOfWeek)) return false;
+    if (timeFilter === 'ALL' && start < now) return false;
+    const normalizedQuery = query.trim().toLowerCase();
+    return !normalizedQuery || `${item.title} ${item.locationLabel} ${item.sport?.name}`.toLowerCase().includes(normalizedQuery);
+  }).sort((a, b) => String(a.startsAt).localeCompare(String(b.startsAt)));
+  function clearFilters() { setVisibility('ALL'); setSportFilter('ALL'); setTimeFilter('ALL'); setQuery(''); }
+  return <Page title="Games & rooms" subtitle="Find a match, join a room, or organize a game." actions={<><Button as={Link} to="/player/rooms/new">Create a room</Button><Button as={Link} to="/player/tournaments" variant="secondary">Tournaments</Button><Button as={Link} to="/player/leaderboards" variant="secondary">Leaderboard</Button><Button variant="secondary" onClick={() => Promise.all([rooms.load(), mine.load()])}>Refresh</Button></>}>
+    {rooms.error && !rowsOf(rooms.data, 'rooms').length && <Card className="feature-card"><div role="alert" className="form-message form-message-error">{rooms.error}</div><Button onClick={() => Promise.all([rooms.load(), mine.load()])}>Try again</Button></Card>}
+    {mine.error && <p className="field-hint" role="status">Your joined private rooms could not be loaded. Public rooms are still available.</p>}
+    <Card className="room-filter-bar"><label className="feature-filter">Search games<input value={query} onChange={event => setQuery(event.target.value)} placeholder="Game, sport, or area" /></label><label className="feature-filter">Sport<select value={sportFilter} onChange={event => setSportFilter(event.target.value)}><option value="ALL">All sports</option>{sportOptions.map(item => <option key={item}>{item}</option>)}</select></label><label className="feature-filter">Room type<select value={visibility} onChange={event => setVisibility(event.target.value)}><option value="ALL">Public and joined private</option><option value="PUBLIC">Public</option><option value="PRIVATE">Private rooms I joined</option></select></label><label className="feature-filter">When<select value={timeFilter} onChange={event => setTimeFilter(event.target.value)}><option value="ALL">Upcoming</option><option value="TODAY">Today</option><option value="WEEK">Next 7 days</option></select></label><Button type="button" variant="quiet" onClick={clearFilters}>Clear filters</Button><strong className="room-results-count">{rooms.loading || mine.loading ? 'Loading games…' : `${list.length} game${list.length === 1 ? '' : 's'}`}</strong></Card>
+    {rooms.loading || mine.loading ? <Card className="feature-card">Loading games and rooms…</Card> : list.length ? <div className="feature-grid">{list.map(room => <Card className="feature-card" key={room.id}><p className="account-kicker">{room.sport?.name || 'Game room'} · {label(room.visibility)} · {label(room.status)}</p><h2>{room.title}</h2><p>{room.locationLabel} · {dateTime(room.startsAt)}</p><p>{room.memberCount}/{room.capacity} players · {money(room.perPlayerSharePaisa)} estimated share / player</p><Button as={Link} to={`/player/rooms/${room.id}`} variant="secondary">{myIds.has(room.id) ? 'Open room' : 'View and join'}</Button></Card>)}</div> : <Card className="feature-empty feature-card"><h2>No games match these filters</h2><p>Try another sport or time, or create a room for your group.</p><div className="button-row"><Button type="button" variant="secondary" onClick={clearFilters}>Clear filters</Button><Button as={Link} to="/player/rooms/new">Create a room</Button></div></Card>}
   </Page>;
 }
 
 export function CreateRoomPage() {
   const navigate = useNavigate(); const [sports, setSports] = useState([]); const [venues, setVenues] = useState([]); const [courts, setCourts] = useState([]);
-  const [form, setForm] = useState({ sportId: '', title: '', locationLabel: '', venueId: '', courtId: '', startsAt: '', endsAt: '', capacity: '4', visibility: 'PUBLIC' });
-  const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [created, setCreated] = useState(null);
+  const [venueSearch, setVenueSearch] = useState('');
+  const [form, setForm] = useState({ sportId: '', title: '', locationLabel: '', venueId: '', courtId: '', startsAt: '', endsAt: '', date: localDateInput(), startTime: '', capacity: '8', visibility: 'PUBLIC' });
+  const [availability, setAvailability] = useState(null); const [availabilityError, setAvailabilityError] = useState(''); const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [chatBusy, setChatBusy] = useState(false); const [created, setCreated] = useState(null);
   useEffect(() => {
     let active = true;
     Promise.all([apiRequest('/sports', { auth: false }), apiRequest('/venues?limit=50', { auth: false })]).then(([sportRows, venueRows]) => {
       if (!active) return; setSports(Array.isArray(sportRows) ? sportRows : []); setVenues(rowsOf(venueRows, 'venues'));
-      if (sportRows?.[0]) setForm(current => ({ ...current, sportId: sportRows[0].id }));
+      if (sportRows?.[0]) {
+        const initialSport = sportRows.find(item => item.name?.toLowerCase() === 'futsal') || sportRows[0];
+        const limit = ({ Badminton: 4, Padel: 4, Futsal: 10, Football: 22, Cricket: 22 })[initialSport.name] || 30;
+        setForm(current => ({ ...current, sportId: initialSport.id, capacity: String(Math.min(Number(current.capacity) || 8, limit)) }));
+      }
     }).catch(requestError => { if (active) setError(requestError.message); });
     return () => { active = false; };
   }, []);
@@ -53,14 +80,54 @@ export function CreateRoomPage() {
     apiRequest(`/venues/${form.venueId}/courts`, { auth: false }).then(result => { if (active) setCourts(rowsOf(result, 'courts')); }).catch(requestError => { if (active) setError(requestError.message); });
     return () => { active = false; };
   }, [form.venueId]);
+  useEffect(() => {
+    let active = true;
+    if (!form.courtId || !form.date) { setAvailability(null); setAvailabilityError(''); return () => { active = false; }; }
+    setAvailabilityLoading(true); setAvailabilityError(''); setAvailability(null);
+    apiRequest(`/courts/${encodeURIComponent(form.courtId)}/availability?date=${encodeURIComponent(form.date)}`)
+      .then(result => { if (active) { setAvailability(result); if (form.startTime && !result?.slots?.some(slot => slot.startTime === form.startTime && slot.available)) setForm(current => ({ ...current, startTime: '' })); } })
+      .catch(requestError => { if (active) setAvailabilityError(requestError.message); })
+      .finally(() => { if (active) setAvailabilityLoading(false); });
+    return () => { active = false; };
+  }, [form.courtId, form.date]);
+  const sportName = sports.find(item => item.id === form.sportId)?.name;
+  const matchingCourts = courts.filter(court => court.isActive !== false && court.sport?.toLowerCase() === sportName?.toLowerCase());
+  const matchingVenues = venues.filter(venue => venue.published !== false && (!sportName || venue.sports?.some(item => String(item).toLowerCase() === sportName.toLowerCase()))
+    && (!venueSearch.trim() || `${venue.name} ${venue.city} ${venue.address || ''} ${venue.locationNote || ''}`.toLowerCase().includes(venueSearch.trim().toLowerCase())));
+  const selectedVenue = venues.find(item => item.id === form.venueId);
+  const selectedCourt = matchingCourts.find(item => item.id === form.courtId);
+  const selectedSlot = availability?.slots?.find(slot => slot.startTime === form.startTime && slot.available);
+  const slotDuration = selectedSlot ? (Number(selectedSlot.endTime.slice(0, 2)) * 60 + Number(selectedSlot.endTime.slice(3, 5))) - (Number(selectedSlot.startTime.slice(0, 2)) * 60 + Number(selectedSlot.startTime.slice(3, 5))) : 0;
+  const estimatedTotalPaisa = selectedCourt && slotDuration ? Math.round(Number(selectedCourt.hourlyPricePKR) * 100 * slotDuration / 60) : 0;
+  const estimatedSharePaisa = Number(form.capacity) > 0 ? Math.ceil(estimatedTotalPaisa / Number(form.capacity)) : 0;
+  const capacityLimit = ({ Badminton: 4, Padel: 4, Futsal: 10, Football: 22, Cricket: 22 })[sportName] || 30;
+  async function chatWithVenue() {
+    if (!selectedVenue) return;
+    setChatBusy(true); setError('');
+    try {
+      const conversations = await apiRequest('/conversations');
+      const existing = conversations.find(item => item.venueId === selectedVenue.id && String(item.kind).toUpperCase() === 'VENUE_VENDOR');
+      const conversation = existing || await apiRequest(`/venues/${selectedVenue.id}/conversations`, { method: 'POST', body: {} });
+      navigate(`/player/chat/${conversation.id}`);
+    } catch (requestError) { setError(errorText(requestError)); }
+    finally { setChatBusy(false); }
+  }
   async function submit(event) {
     event.preventDefault(); setBusy(true); setError('');
     try {
+      if (!selectedVenue || !selectedCourt || !selectedSlot) throw new Error('Choose a venue, court, and available future time before creating the room.');
+      if (!Number.isInteger(Number(form.capacity)) || Number(form.capacity) < 2 || Number(form.capacity) > capacityLimit) {
+        throw new Error(`Room capacity must be from 2 to ${capacityLimit} players for ${sportName}.`);
+      }
+      const locationLabel = `${selectedVenue.name} · ${selectedVenue.locationNote || selectedVenue.address || selectedVenue.city}`;
+      // Availability returns the canonical UTC instants for this venue-local slot.
+      const startsAt = selectedSlot.startsAt;
+      const endsAt = selectedSlot.endsAt;
       const result = await apiRequest('/game-rooms', { method: 'POST', body: {
-        sportId: form.sportId, title: form.title.trim(), locationLabel: form.locationLabel.trim(),
-        startsAt: new Date(form.startsAt).toISOString(), endsAt: new Date(form.endsAt).toISOString(),
+        sportId: form.sportId, title: form.title.trim(), locationLabel,
+        startsAt, endsAt,
         capacity: Number(form.capacity), visibility: form.visibility, paymentMode: 'PAY_AT_VENUE',
-        ...(form.venueId ? { venueId: form.venueId } : {}), ...(form.courtId ? { courtId: form.courtId } : {}),
+        venueId: form.venueId, courtId: form.courtId,
       } });
       const room = result.room || result;
       if (!room.id) throw new Error('The server did not return the new room ID. Refresh your rooms before retrying.');
@@ -68,22 +135,27 @@ export function CreateRoomPage() {
     } catch (requestError) { setError(errorText(requestError)); }
     finally { setBusy(false); }
   }
-  const sportName = sports.find(item => item.id === form.sportId)?.name;
-  const matchingCourts = courts.filter(court => court.sport?.toLowerCase() === sportName?.toLowerCase() && court.isActive !== false);
-  return <Page title="Create a game room" subtitle="Reserve a published venue court or set another meeting place. Room and court availability are checked by the backend." actions={<Button as={Link} to="/player/rooms" variant="secondary">Back to rooms</Button>}>
-    <Card className="feature-card"><form className="feature-form" onSubmit={submit}>
-      <label>Sport<select required value={form.sportId} onChange={event => setForm(current => ({ ...current, sportId: event.target.value, courtId: '' }))}><option value="">Select a sport</option>{sports.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+  return <Page title="Create a game room" subtitle="Choose a sport, a matching venue time, and your player limit. The server checks availability and reserves the court when you create the room." actions={<Button as={Link} to="/player/rooms" variant="secondary">Back to rooms</Button>}>
+    <Card className="feature-card"><form className="feature-form room-create-form" onSubmit={submit}>
+      <label>Sport<select required value={form.sportId} onChange={event => { const nextSport = sports.find(item => item.id === event.target.value)?.name; const maxCapacity = ({ Badminton: 4, Padel: 4, Futsal: 10, Football: 22, Cricket: 22 })[nextSport] || 30; setForm(current => ({ ...current, sportId: event.target.value, venueId: '', courtId: '', startTime: '', capacity: String(Math.min(Number(current.capacity) || 8, maxCapacity)) })); }}><option value="">Select a sport</option>{sports.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <label>Room title<input required minLength="2" maxLength="160" value={form.title} onChange={event => setForm(current => ({ ...current, title: event.target.value }))} /></label>
-      <label>Meeting location<input required minLength="2" maxLength="255" value={form.locationLabel} onChange={event => setForm(current => ({ ...current, locationLabel: event.target.value }))} /></label>
-      <label>Venue (optional)<select value={form.venueId} onChange={event => setForm(current => ({ ...current, venueId: event.target.value, courtId: '' }))}><option value="">No venue reservation</option>{venues.map(item => <option key={item.id} value={item.id}>{item.name} · {item.city}</option>)}</select></label>
-      {form.venueId && <label>Court reservation (optional)<select value={form.courtId} onChange={event => setForm(current => ({ ...current, courtId: event.target.value }))}><option value="">Meet at venue without reserving a court</option>{matchingCourts.map(item => <option key={item.id} value={item.id}>{item.name} · {money(Number(item.hourlyPricePKR) * 100)}/hour</option>)}</select></label>}
-      <label>Starts<input required type="datetime-local" min={new Date().toISOString().slice(0, 16)} value={form.startsAt} onChange={event => setForm(current => ({ ...current, startsAt: event.target.value }))} /></label>
-      <label>Ends<input required type="datetime-local" min={form.startsAt || undefined} value={form.endsAt} onChange={event => setForm(current => ({ ...current, endsAt: event.target.value }))} /></label>
-      <label>Player capacity<input required type="number" min="2" max="50" value={form.capacity} onChange={event => setForm(current => ({ ...current, capacity: event.target.value }))} /></label>
+      <label>Search venue area<input value={venueSearch} onChange={event => setVenueSearch(event.target.value)} placeholder="Filter venues by city or area" /></label>
+      <label>Venue<select required value={form.venueId} onChange={event => { const venue = matchingVenues.find(item => item.id === event.target.value); setForm(current => ({ ...current, venueId: event.target.value, courtId: '', startTime: '', date: venue ? dateInZone(venue.timeZone) : localDateInput(), locationLabel: venue ? `${venue.name} · ${venue.city}` : '' })); }}><option value="">Choose a venue</option>{matchingVenues.map(item => <option key={item.id} value={item.id}>{item.name} · {item.city}</option>)}</select></label>
+      {venueSearch.trim() && !matchingVenues.length && <p className="field-hint form-span">No venues match “{venueSearch.trim()}”. Try another city or area.</p>}
+      {form.venueId && <label>Court<select required value={form.courtId} onChange={event => setForm(current => ({ ...current, courtId: event.target.value, startTime: '' }))}><option value="">Choose a {sportName || 'matching'} court</option>{matchingCourts.map(item => <option key={item.id} value={item.id}>{item.name} · {money(Number(item.hourlyPricePKR) * 100)}/hour</option>)}</select>{!matchingCourts.length && <small>No active courts for this sport are listed at the selected venue.</small>}</label>}
+      {form.courtId ? <>
+        <label>Venue date<input required type="date" min={dateInZone(selectedVenue?.timeZone)} value={form.date} onChange={event => setForm(current => ({ ...current, date: event.target.value, startTime: '' }))} /></label>
+        <div className="room-slot-picker form-span"><div className="room-slot-heading"><strong>Available court times</strong><span>{availability?.timeZone || selectedVenue?.timeZone || ''}</span></div>
+          {availabilityLoading ? <p className="field-hint">Checking this court’s live availability…</p> : availabilityError ? <p className="form-message form-message-error" role="alert">{availabilityError}</p> : availability?.isOpen === false ? <p className="field-hint">This court is closed on the selected date.</p> : <div className="room-slot-grid">{(availability?.slots || []).filter(slot => slot.available).map(slot => <button type="button" key={slot.startTime} className={`slot-option${form.startTime === slot.startTime ? ' selected' : ''}`} aria-pressed={form.startTime === slot.startTime} onClick={() => setForm(current => ({ ...current, startTime: slot.startTime }))}>{slot.startTime}–{slot.endTime}</button>)}</div>}
+          {availability && !availabilityLoading && !availabilityError && availability.isOpen && !availability.slots?.some(slot => slot.available) && <p className="field-hint">No open court times on this date. Try another date.</p>}
+        </div>
+      </> : <p className="field-hint form-span">Choose a venue and court to see future available times.</p>}
+      {selectedVenue && <div className="form-span room-venue-actions"><span>{selectedVenue.name}{selectedVenue.locationNote ? ` · ${selectedVenue.locationNote}` : ` · ${selectedVenue.city}`}</span><Button type="button" variant="secondary" disabled={chatBusy} onClick={chatWithVenue}>{chatBusy ? 'Opening chat…' : 'Chat with venue'}</Button></div>}
+      <label>Player capacity<input required type="number" min="2" max={capacityLimit} value={form.capacity} onChange={event => setForm(current => ({ ...current, capacity: event.target.value }))} /><small>{sportName || 'This sport'} rooms support 2–{capacityLimit} players.</small></label>
       <label>Visibility<select value={form.visibility} onChange={event => setForm(current => ({ ...current, visibility: event.target.value }))}><option value="PUBLIC">Public</option><option value="PRIVATE">Private (invite code)</option></select></label>
-      <p className="feature-note form-span">Court-hosted room shares are due at the venue. A room without a court reservation has no court charge. Online and bank-transfer booking checkout are not available for room creation.</p>
+      {selectedSlot ? <div className="feature-note form-span room-cost-estimate"><strong>Transparent cost estimate</strong><span>{money(estimatedTotalPaisa)} venue total ÷ {Number(form.capacity) || '—'} planned players</span><span>Estimated organizer share: {money(estimatedSharePaisa)}</span><small>{selectedVenue?.name} · {selectedCourt?.name} · {form.date} · {selectedSlot.startTime}–{selectedSlot.endTime} ({availability?.timeZone || selectedVenue?.timeZone} local time). The backend rechecks availability and calculates exact whole-PKR shares when you create the room. All shares are due at the venue.</small></div> : <p className="feature-note form-span">Select a future available venue time to review the full court price and your organizer share. Room shares are due at the venue.</p>}
       {error && <p role="alert" className="form-message form-message-error form-span">{error}</p>}
-      <div className="form-span"><Button disabled={busy || !sports.length}>{busy ? 'Creating room…' : 'Create room'}</Button></div>
+      <div className="form-span"><Button disabled={busy || !sports.length || !selectedVenue || !selectedCourt || !selectedSlot}>{busy ? 'Reserving venue time…' : 'Reserve venue time & create room'}</Button></div>
     </form>
     {created && <div className="feature-note" role="status"><h2>Room created</h2><p>Server-calculated cost: {money(created.room.totalCostPaisa)} total · {money(created.room.perPlayerSharePaisa)} per player.</p>{created.inviteCode && <p>Private invite code (share only with invited players): <strong>{created.inviteCode}</strong></p>}<Button variant="secondary" onClick={() => navigate(`/player/rooms/${created.room.id}`)}>Open room</Button></div>}</Card>
   </Page>;
@@ -117,6 +189,7 @@ export function RoomDetailPage() {
     {roomData.loading ? <Card className="feature-card">Loading room…</Card> : roomData.error ? <Card className="feature-card"><h2>Private room invite</h2><p>This room may be private. Enter the invite code shared by its host to request access.</p><form className="inline-form" onSubmit={event => { event.preventDefault(); action(`/game-rooms/${roomId}/join`, 'POST', { inviteCode: inviteCode.trim() }); }}><label>Private invite code<input value={inviteCode} onChange={event => setInviteCode(event.target.value)} minLength="20" maxLength="100" required /></label><Button disabled={busy}>{busy ? 'Joining…' : 'Join with invite code'}</Button></form></Card> : room && <Card className="feature-card"><p>{room.sport?.name} · {label(room.visibility)} · {label(room.status)}</p><h2>{room.title}</h2><p>{room.locationLabel} · {dateTime(room.startsAt)} to {dateTime(room.endsAt)}</p><p>{room.memberCount}/{room.capacity} players · {money(room.perPlayerSharePaisa)} per player</p>{room.venue && <p>Venue: {room.venue.name} · {room.court?.name || 'No court reserved'}</p>}<p>Payment: {label(room.paymentMode)}</p>
       {member ? <div className="button-row">{host ? <Button variant="secondary" disabled={busy} onClick={() => action(`/game-rooms/${roomId}/close`)}>Close room</Button> : <Button variant="secondary" disabled={busy} onClick={() => action(`/game-rooms/${roomId}/members/me`, 'DELETE')}>Leave room</Button>}<Button onClick={openChat} disabled={busy}>{busy ? 'Opening…' : 'Open room chat'}</Button></div> : room.visibility === 'PRIVATE' ? <form className="inline-form" onSubmit={event => { event.preventDefault(); action(`/game-rooms/${roomId}/join`, 'POST', { inviteCode: inviteCode.trim() }); }}><label>Private invite code<input value={inviteCode} onChange={event => setInviteCode(event.target.value)} minLength="20" maxLength="100" required /></label><Button disabled={busy || closedOrFull}>{busy ? 'Joining…' : 'Join with invite code'}</Button></form> : <Button disabled={busy || closedOrFull} onClick={() => action(`/game-rooms/${roomId}/join`)}>{busy ? 'Joining…' : closedOrFull ? 'Room full or closed' : 'Join room'}</Button>}
       {room.visibility === 'PRIVATE' && host && <Button variant="secondary" disabled={busy} onClick={() => action(`/game-rooms/${roomId}/invite`)}>Generate or rotate invite code</Button>}
+      {!!room.paymentShares?.length && <section className="room-payment-plan" aria-labelledby="room-payment-title"><div className="room-payment-heading"><div><p className="account-kicker">GROUP COSTS</p><h3 id="room-payment-title">Room share plan</h3></div><div><small>Venue total</small><strong>{money(room.totalCostPaisa)}</strong></div></div><p>Each seat has a server-calculated share. Court-hosted room shares are due at the venue.</p><div className="room-share-list">{room.paymentShares.map(share => { const player = room.members?.find(item => item.seatIndex === share.seatIndex); return <div className="room-share-row" key={share.id || share.seatIndex}><span><strong>{player?.name || (share.userId ? 'Joined player' : `Open seat ${share.seatIndex + 1}`)}</strong><small>{label(share.status)}</small></span><strong>{money(share.amountPaisa)}</strong></div>; })}</div></section>}
     </Card>}
   </Page>;
 }

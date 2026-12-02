@@ -1,10 +1,12 @@
-import { lazy, useEffect, useState } from 'react';
+import { lazy, useCallback, useEffect, useState } from 'react';
 import { Link, Route, Routes } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import WorkspaceFrame from '../components/WorkspaceFrame';
 import { Button, Card, Field } from '../components/ui';
 import { apiRequest } from '../services/apiClient';
+import { useAppearance } from '../auth/AppearanceContext';
 const PlayerDiscoveryPage = lazy(() => import('./PlayerDiscoveryPages').then(module => ({ default: module.PlayerDiscoveryPage })));
+const VenueMapPage = lazy(() => import('./PlayerDiscoveryPages').then(module => ({ default: module.VenueMapPage })));
 const VenueDetailPage = lazy(() => import('./PlayerDiscoveryPages').then(module => ({ default: module.VenueDetailPage })));
 const PlayerBookingsPage = lazy(() => import('./PlayerBookingPages').then(module => ({ default: module.PlayerBookingsPage })));
 const PlayerBookingDetailPage = lazy(() => import('./PlayerBookingPages').then(module => ({ default: module.PlayerBookingDetailPage })));
@@ -109,6 +111,57 @@ export function AccountProfile() {
   </WorkspaceFrame>;
 }
 
+export function AccountSettings() {
+  const { mode, setMode } = useAppearance();
+  const { role } = useAuth();
+  return <WorkspaceFrame role={role}><section className="account-content settings-content">
+    <p className="account-kicker">Make PlaySpot yours</p><h1>Appearance</h1>
+    <p className="account-subtitle">Choose the display style for this browser. Your choice is saved on this device.</p>
+    <Card className="account-card appearance-card"><div><h2>Theme</h2><p>Switch between the light and dark appearance.</p></div>
+      <div className="appearance-options" role="group" aria-label="Appearance theme">
+        <button type="button" className={mode === 'light' ? 'selected' : ''} aria-pressed={mode === 'light'} onClick={() => setMode('light')}><span aria-hidden="true">☀️</span> Light</button>
+        <button type="button" className={mode === 'dark' ? 'selected' : ''} aria-pressed={mode === 'dark'} onClick={() => setMode('dark')}><span aria-hidden="true">🌙</span> Dark</button>
+      </div>
+    </Card>
+    <Card className="account-card settings-profile-link"><div><h2>Profile and preferences</h2><p>Update your name, contact details, and player sports preferences.</p></div><Button as={Link} to="/profile" variant="secondary">Open profile</Button></Card>
+  </section></WorkspaceFrame>;
+}
+
+const sportGlyph = name => ({ futsal: '⚽', football: '⚽', cricket: '🏏', padel: '🎾', badminton: '🏸', basketball: '🏀', tennis: '🎾' })[String(name || '').toLowerCase()] || '🏅';
+
+function PlayerHomePage() {
+  const { user } = useAuth();
+  const [sports, setSports] = useState([]); const [venues, setVenues] = useState([]); const [booking, setBooking] = useState(null);
+  const [errors, setErrors] = useState({}); const [loading, setLoading] = useState(true);
+  const load = useCallback(async () => {
+    setLoading(true);
+    const results = await Promise.allSettled([apiRequest('/sports', { auth: false }), apiRequest('/venues?sort=rating&limit=4', { auth: false }), apiRequest('/bookings/me?limit=50')]);
+    const nextErrors = {};
+    if (results[0].status === 'fulfilled') setSports(Array.isArray(results[0].value) ? results[0].value : []); else nextErrors.sports = results[0].reason.message;
+    if (results[1].status === 'fulfilled') setVenues(Array.isArray(results[1].value) ? results[1].value.slice(0, 4) : []); else nextErrors.venues = results[1].reason.message;
+    if (results[2].status === 'fulfilled') {
+      const rows = Array.isArray(results[2].value) ? results[2].value : results[2].value?.bookings || [];
+      const upcoming = rows.filter(item => ['PENDING_PAYMENT', 'CONFIRMED'].includes(item.status) && new Date(item.startsAt || item.startAt) >= new Date()).sort((a, b) => new Date(a.startsAt || a.startAt) - new Date(b.startsAt || b.startAt));
+      setBooking(upcoming[0] || null);
+    } else nextErrors.bookings = results[2].reason.message;
+    setErrors(nextErrors); setLoading(false);
+  }, []);
+  useEffect(() => { load(); const onFocus = () => { if (document.visibilityState === 'visible') load(); }; window.addEventListener('focus', onFocus); return () => window.removeEventListener('focus', onFocus); }, [load]);
+  return <WorkspaceFrame role="player"><section className="player-home">
+    <header className="player-home-hero"><div><p className="account-kicker">YOUR NEXT GAME STARTS HERE</p><h1>Ready to play, {user?.name?.split(' ')[0] || 'player'}?</h1><p>Find a nearby venue, book a court, and get your game going.</p><Button as={Link} to="/player/venues">Find a venue <span aria-hidden="true">→</span></Button></div><span className="player-hero-ball" aria-hidden="true">⚽</span></header>
+    <section className="player-home-section"><div className="player-section-heading"><div><p className="account-kicker">PICK YOUR GAME</p><h2>What do you want to play?</h2></div><Link to="/player/venues">All venues <span aria-hidden="true">→</span></Link></div>
+      {errors.sports && <p className="player-inline-error" role="status">Sports are temporarily unavailable.</p>}
+      <div className="player-sport-grid">{sports.slice(0, 6).map((sport, index) => <Link className={`player-sport-card tone-${index % 4}`} key={sport.id || sport.code} to={`/player/venues?sport=${encodeURIComponent(sport.code || sport.name)}`}><span aria-hidden="true">{sportGlyph(sport.name)}</span><strong>{sport.name}</strong><small>Explore venues</small></Link>)}</div>
+    </section>
+    <section className="player-home-section"><div className="player-section-heading"><div><p className="account-kicker">TOP RATED VENUES</p><h2>Popular venues</h2></div><Link to="/player/venues">Explore all <span aria-hidden="true">→</span></Link></div>
+      {errors.venues ? <Card className="player-home-card"><p className="player-inline-error" role="status">Could not load popular venues right now.</p><Button variant="secondary" onClick={load}>Try again</Button></Card> : venues.length ? <div className="player-venue-grid">{venues.map(venue => <Card className="player-venue-card" key={venue.id}><div className="player-venue-image" aria-hidden="true">{venue.media?.[0]?.url ? <img src={venue.media[0].url} alt="" /> : <span>{sportGlyph(venue.sports?.[0]?.name || venue.sports?.[0])}</span>}</div><div className="player-venue-copy"><span className="player-venue-rating">★ {Number(venue.ratingAverage || 0).toFixed(1)} <small>({venue.ratingCount || 0})</small></span><h3>{venue.name}</h3><p>{venue.city || venue.address || 'Sports venue'}</p><Button as={Link} to={`/player/venues/${venue.id}`} variant="secondary">View venue</Button></div></Card>)}</div> : <Card className="player-home-card">{loading ? 'Finding popular venues…' : <>No venues to show yet. <Link to="/player/venues">Browse venues</Link></>}</Card>}
+    </section>
+    <div className="player-home-bottom-grid"><section className="player-home-section"><div className="player-section-heading"><div><p className="account-kicker">YOUR NEXT SESSION</p><h2>Upcoming booking</h2></div><Link to="/player/bookings">My bookings <span aria-hidden="true">→</span></Link></div>{errors.bookings ? <Card className="player-home-card"><p className="player-inline-error" role="status">Your bookings could not be loaded.</p></Card> : booking ? <Card className="player-booking-card"><span className="player-booking-mark" aria-hidden="true">📅</span><div><strong>{booking.venue?.name || booking.venueName || 'Court booking'}</strong><p>{new Date(booking.startsAt || booking.startAt).toLocaleString()} · {booking.court?.name || booking.courtName || 'Court'}</p><small>{booking.status.replaceAll('_', ' ')}</small></div><Button as={Link} to={`/player/bookings/${booking.id}`} variant="secondary">Details</Button></Card> : <Card className="player-home-card">{loading ? 'Loading your bookings…' : <>No upcoming sessions yet. <Link to="/player/venues">Book your first court</Link></>}</Card>}</section>
+      <section className="player-home-section"><div className="player-section-heading"><div><p className="account-kicker">PLAY TOGETHER</p><h2>Join the community</h2></div></div><div className="player-community-links"><Link to="/player/rooms"><span aria-hidden="true">👥</span><div><strong>Games &amp; rooms</strong><small>Find players or host a game</small></div><span aria-hidden="true">→</span></Link><Link to="/player/tournaments"><span aria-hidden="true">🏆</span><div><strong>Tournaments</strong><small>Compete and climb the board</small></div><span aria-hidden="true">→</span></Link></div></section></div>
+    <div className="player-home-links"><Link to="/player/notifications">Your updates</Link><Link to="/settings">Appearance settings</Link></div>
+  </section></WorkspaceFrame>;
+}
+
 function RoleHome({ role }) {
   const { user } = useAuth();
   const vendor = role === 'vendor';
@@ -133,7 +186,7 @@ function WorkspacePlaceholder({ role }) {
 }
 
 export function PlayerWorkspace() {
-  return <Routes><Route index element={<RoleHome role="player" />} /><Route path="venues" element={<PlayerDiscoveryPage />} /><Route path="venues/:venueId" element={<VenueDetailPage />} /><Route path="bookings" element={<PlayerBookingsPage />} /><Route path="bookings/:bookingId" element={<PlayerBookingDetailPage />} /><Route path="rooms" element={<RoomsPage />} /><Route path="rooms/new" element={<CreateRoomPage />} /><Route path="rooms/:roomId" element={<RoomDetailPage />} /><Route path="notifications" element={<ActivityPage role="player" />} /><Route path="chat" element={<ChatInboxPage />} /><Route path="chat/:conversationId" element={<ConversationPage role="player" />} /><Route path="tournaments" element={<TournamentsPage />} /><Route path="tournaments/:tournamentId" element={<PlayerTournamentDetailPage />} /><Route path="leaderboards" element={<LeaderboardsPage />} /><Route path="*" element={<WorkspacePlaceholder role="player" />} /></Routes>;
+  return <Routes><Route index element={<PlayerHomePage />} /><Route path="venues" element={<PlayerDiscoveryPage />} /><Route path="map" element={<VenueMapPage />} /><Route path="venues/:venueId" element={<VenueDetailPage />} /><Route path="bookings" element={<PlayerBookingsPage />} /><Route path="bookings/:bookingId" element={<PlayerBookingDetailPage />} /><Route path="rooms" element={<RoomsPage />} /><Route path="rooms/new" element={<CreateRoomPage />} /><Route path="rooms/:roomId" element={<RoomDetailPage />} /><Route path="notifications" element={<ActivityPage role="player" />} /><Route path="chat" element={<ChatInboxPage />} /><Route path="chat/:conversationId" element={<ConversationPage role="player" />} /><Route path="tournaments" element={<TournamentsPage />} /><Route path="tournaments/:tournamentId" element={<PlayerTournamentDetailPage />} /><Route path="leaderboards" element={<LeaderboardsPage />} /><Route path="*" element={<WorkspacePlaceholder role="player" />} /></Routes>;
 }
 
 export function VendorWorkspace() {

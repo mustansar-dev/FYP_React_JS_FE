@@ -1,16 +1,25 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { Button, Card } from '../../components/ui';
-import { ErrorCard, EmptyCard, VendorPage, money, rowsOf, statusLabel, useLoad } from './shared';
+import { ErrorCard, EmptyCard, VendorPage, money, rowsOf, statusLabel, todayKey, useLoad } from './shared';
 
 export function VendorDashboardPage() {
   const { user } = useAuth();
   const venues = useLoad('/vendors/me/venues', []);
-  const bookings = useLoad('/vendors/me/bookings?limit=50', []);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const bookings = useLoad(`/vendors/me/bookings?from=${todayKey()}&limit=50&refresh=${refreshKey}`, []);
   const venuesList = rowsOf(venues.data, 'venues');
-  const bookingList = rowsOf(bookings.data, 'bookings');
+  const bookingList = rowsOf(bookings.data, 'bookings').slice().sort((a, b) => {
+    const now = Date.now();
+    const aUpcoming = new Date(a.startsAt).getTime() >= now && ['PENDING_PAYMENT', 'CONFIRMED'].includes(a.status);
+    const bUpcoming = new Date(b.startsAt).getTime() >= now && ['PENDING_PAYMENT', 'CONFIRMED'].includes(b.status);
+    if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1;
+    if (aUpcoming) return new Date(a.startsAt) - new Date(b.startsAt);
+    return new Date(b.createdAt || b.startsAt) - new Date(a.createdAt || a.startsAt);
+  });
   const upcoming = bookingList.filter(item => new Date(item.startsAt) >= new Date() && ['PENDING_PAYMENT', 'CONFIRMED'].includes(item.status));
-  return <VendorPage title={`Welcome, ${user?.name || 'vendor'}`} subtitle="Manage venue operations with live data from PlaySpot." kicker="Vendor workspace" actions={<Button as={Link} to="/vendor/venues/new">Add a venue</Button>}>
+  return <VendorPage className="vendor-dashboard" title={`Welcome, ${user?.name || 'vendor'}`} subtitle="Manage venue operations with live data from PlaySpot." kicker="Vendor workspace" actions={<Button as={Link} to="/vendor/venues/new">Add a venue</Button>}>
     {user?.vendorProfile?.verificationStatus === 'PENDING' && <div className="vendor-status-banner"><strong>Verification pending</strong><span>Keep your venue as a draft until the PlaySpot team approves this provider account.</span></div>}
     {(venues.error || bookings.error) && <ErrorCard error={[venues.error, bookings.error].filter(Boolean).join(' ')} retry={() => Promise.all([venues.load(), bookings.load()])} />}
     <div className="vendor-metrics">
@@ -18,8 +27,8 @@ export function VendorDashboardPage() {
       <Card><span>UPCOMING BOOKINGS</span><strong>{bookings.loading ? '—' : upcoming.length}</strong><small>Confirmed and awaiting payment</small></Card>
       <Card><span>ACTIVE COURTS</span><strong>{venues.loading ? '—' : venuesList.reduce((count, venue) => count + (venue.grounds || []).filter(court => court.isActive !== false).length, 0)}</strong><small>Across your venues</small></Card>
     </div>
-    <div className="vendor-section-heading"><h2>Recent bookings</h2><Button as={Link} to="/vendor/bookings" variant="quiet">View all</Button></div>
-    {bookings.loading ? <Card className="vendor-empty">Loading recent bookings…</Card> : bookingList.length ? <div className="vendor-booking-list">{bookingList.slice(0, 5).map(item => <Card className="vendor-booking-row" key={item.id}><div><div className="vendor-inline-tags"><span className="status-pill">{statusLabel(item.source)}</span><span className="status-pill">{statusLabel(item.status)}</span></div><h2>{item.playerName || item.customerName || 'Player booking'}</h2><p>{item.venueName} · {item.groundName} · {item.date} · {item.startTime}</p></div><div className="vendor-booking-side"><strong>{money(item.totalPKR)}</strong><Button as={Link} to={`/vendor/bookings/${item.id}`} variant="secondary">View</Button></div></Card>)}</div> : <EmptyCard title="No bookings yet"><p>Player bookings and walk-ins appear here after they are confirmed by PlaySpot.</p></EmptyCard>}
+    <div className="vendor-section-heading"><h2>Upcoming bookings</h2><div className="button-row"><Button type="button" variant="secondary" disabled={bookings.loading} onClick={() => setRefreshKey(value => value + 1)}>{bookings.loading ? 'Refreshing…' : 'Refresh'}</Button><Button as={Link} to="/vendor/bookings" variant="quiet">View all</Button></div></div>
+    {bookings.loading ? <Card className="vendor-empty">Loading upcoming bookings…</Card> : bookingList.length ? <div className="vendor-booking-list">{bookingList.slice(0, 5).map(item => <Card className="vendor-booking-row" key={item.id}><div><div className="vendor-inline-tags"><span className="status-pill">{statusLabel(item.source)}</span><span className="status-pill">{statusLabel(item.status)}</span><span className="status-pill">Payment {statusLabel(item.paymentStatus)}</span></div><h2>{item.playerName || item.customerName || 'Player booking'}</h2><p>{item.venueName} · {item.groundName} · {item.date} · {item.startTime}–{item.endTime}</p>{item.addOns?.length > 0 && <small>Add-ons: {item.addOns.map(addOn => `${addOn.name} × ${addOn.quantity}`).join(', ')} · {money(item.addOnsTotalPKR)}</small>}</div><div className="vendor-booking-side"><strong>{money(item.totalPKR)}</strong><Button as={Link} to={`/vendor/bookings/${item.id}`} variant="secondary">View</Button></div></Card>)}</div> : <EmptyCard title="No upcoming bookings"><p>New player reservations and walk-ins will appear here with their payment and add-on totals.</p></EmptyCard>}
     <div className="vendor-shortcuts">
       {[
         ['/vendor/venues', 'Venues', 'Edit venue details, location, courts and photos.'],

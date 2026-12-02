@@ -12,7 +12,7 @@ npm install
 npm run start
 ```
 
-Open `http://localhost:5173`. The webpack development server supports browser route fallback and proxies `/api` to `http://127.0.0.1:4000`.
+Open `http://localhost:5173`. The webpack development server supports browser route fallback and proxies `/api` and `/socket.io` to `http://127.0.0.1:4000`.
 
 ```sh
 npm run build
@@ -45,11 +45,11 @@ The backend `APP_ORIGINS` setting allows the local web app (`http://localhost:51
 - `src/main.jsx` mounts React and the browser router.
 - `src/App.jsx` owns public routes, the landing page and lazy page loading.
 - `src/auth/` owns browser session restore and role checks.
-- `src/services/apiClient.js` owns API envelopes, access-token refresh and JSON/multipart requests.
+- `src/services/apiClient.js` owns API envelopes, access-token refresh and JSON/multipart requests; conversation pages also pass its in-memory access token to Socket.IO.
 - `src/services/uploads.js` owns payment-receipt validation and the multipart/signed-upload fallback.
 - `src/components/` contains the shared workspace shell and UI primitives.
 - `src/pages/` contains auth, player discovery/booking/community and activity pages; `src/pages/vendor/` holds separate vendor dashboard, venue, booking, analytics and tournament modules.
-- `src/styles/` contains every application stylesheet: base tokens, account shell, discovery, player features, activity and vendor workspace styles.
+- `src/styles/` contains every application stylesheet: base tokens, account shell, discovery, player features, activity, vendor workspace and the shared mobile-parity/dark-appearance rules.
 - `webpack.config.js` configures the development server and production build.
 
 The app uses the exported design references in `PlaySpot PK — Web App Design/` for layout and visual direction. The React Native app and backend remain separate projects.
@@ -64,14 +64,15 @@ Forgot-password is a truthful limitation page: the backend does not currently se
 
 ## Player workflows
 
-- `/player/venues` uses `GET /api/v1/venues` for filters and `GET /api/v1/venues/nearby` when the player grants browser location permission or chooses a mapped search area. Nearby results use PostGIS distance ordering and show the returned distance. The manual area flow uses the backend Geoapify geocoder; no Geoapify key is bundled in the web app.
+- `/player/venues` uses `GET /api/v1/venues` for filters and `GET /api/v1/venues/nearby` when the player grants browser location permission or chooses a mapped search area. Nearby results use PostGIS distance ordering and show the returned distance. `/player/map` adds an interactive, tile-backed map with place geocoding, venue markers, draggable map center, radius selection and quick Lahore areas. The manual area flow uses the backend Geoapify geocoder; no Geoapify key is bundled in the web app.
 - `/player/venues/:venueId` loads venue details, courts, add-ons, facilities, reviews and a Geoapify-backed tile preview when the venue has coordinates and the backend map service is configured. The preview credits OpenStreetMap and Geoapify. Players can open or resume the venue-vendor conversation from this page.
 - Court availability uses `GET /api/v1/courts/:courtId/availability?date=YYYY-MM-DD`; booking creation uses `POST /api/v1/bookings` with server-validated court, time, matching rental add-ons and payment mode. The server calculates the final total.
 - Bank-transfer checkout loads the vendor's bank instructions before creating the booking, then holds the slot while the player submits a receipt. The app tries the authenticated multipart receipt route first and falls back to the backend signed-upload/confirm flow when multipart storage is unavailable. The final button opens booking details only after receipt submission; receipt proof remains pending until the vendor reviews it.
 - `/player/bookings` and `/player/bookings/:bookingId` use the player's booking APIs. The player can refresh payment status, cancel only eligible future bookings and open the vendor chat from booking details.
-- `/player/rooms`, `/player/rooms/new` and `/player/rooms/:roomId` support public/private rooms, invite-code joining, optional venue-court reservation, membership, close/leave and the room's persisted group chat.
+- `/player/rooms` filters upcoming public and joined private rooms by sport, visibility, date and search text. `/player/rooms/new` can search venues by area, check a selected court's live date availability, choose an open venue-local slot and show the server-derived group share estimate before room creation. `/player/rooms/:roomId` supports invite-code joining, membership, close/leave, persisted group chat and the backend's per-seat share plan.
 - `/player/tournaments` and `/player/tournaments/:tournamentId` display server team counts and registration state. Team registration enforces the exact team size, then supports online checkout, pay-at-venue and bank transfer. Bank details can be shared with teammates through WhatsApp; receipt upload does not claim payment success. Team withdrawal reflects refund-pending state from the backend.
-- `/player/notifications` has Updates and Chats tabs. Updates use persisted notifications; Chats sort by latest message and show server unread counts. Opening a chat or marking a category read updates backend state. `/player/chat/:conversationId` loads and sends persisted REST messages.
+- `/player` is a personalized player home with live sports, popular venues, the next eligible booking, and links into rooms and tournaments. `/settings` switches the browser appearance between light and dark and stores the choice locally; `/profile` retains profile and sports preferences.
+- `/player/notifications` has Updates and Chats tabs. Updates use persisted notifications and receive `notification:new` events while the activity page is open; Chats sort by latest message and show server unread counts. Opening a chat or marking a category read updates backend state. `/player/chat/:conversationId` loads persisted history, joins the backend Socket.IO conversation room for live messages, and falls back to REST sending if the socket is unavailable. The development server proxies `/socket.io` to the backend.
 - `/player/leaderboards` uses the global leaderboard endpoint and its sport filter.
 
 ## Vendor workflows
@@ -90,7 +91,7 @@ Forgot-password is a truthful limitation page: the backend does not currently se
 
 ## Current service limits
 
-- Web chat uses persisted REST history/send and refreshes when the page is revisited or refreshed. This package does not establish a Socket.IO connection or browser push notifications.
+- Browser push notifications are not enabled. Chat history remains REST-backed; live delivery uses the authenticated Socket.IO connection while a conversation is open.
 - Live map tiles and geocoding require `GEOAPIFY_API_KEY` in the backend environment. Browser geolocation also requires user permission and a secure browser context (localhost is allowed for development).
 - Safepay hosted checkout needs the backend's sandbox credentials. A development mock is labelled as a simulation and cannot represent a real payment.
 - Venue media and private receipt storage require the backend storage provider configuration. Upload failures are shown to the user; the app does not claim a file was saved when storage rejects it.
