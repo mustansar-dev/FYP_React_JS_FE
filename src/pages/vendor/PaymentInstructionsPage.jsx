@@ -15,7 +15,7 @@ export function VendorPaymentInstructionsPage() {
     catch (requestError) { setError(formatError(requestError)); }
     finally { setSaving(false); }
   }
-  return <VendorPage title="Bank transfer details" subtitle="Players see these details for booking and tournament payments." actions={<Button as={Link} to="/vendor/venues" variant="secondary">Back to venue tab</Button>}>
+  return <VendorPage title="Bank transfer details" subtitle="Players see these details for booking and tournament payments." actions={<Button as={Link} to="/vendor/venues" variant="secondary">Back to Venue</Button>}>
     <ErrorCard error={error} />{loading ? <Card className="vendor-empty">Loading saved bank details…</Card> : <Card className="vendor-panel"><form className="vendor-form" onSubmit={save}>
       <Field id="bank-account-title" label="Account title" value={form.accountTitle} maxLength={160} onChange={event => setForm({ ...form, accountTitle: event.target.value })} required />
       <Field id="bank-name" label="Bank name" value={form.bankName} maxLength={120} onChange={event => setForm({ ...form, bankName: event.target.value })} required />

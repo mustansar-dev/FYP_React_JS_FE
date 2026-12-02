@@ -9,10 +9,11 @@ module.exports = {
   module: { rules: [
     { test: /\.jsx?$/, exclude: /node_modules/, use: 'babel-loader' },
     { test: /\.css$/, use: ['style-loader', 'css-loader'] },
+    { test: /\.(png|jpe?g|gif|webp|svg)$/i, type: 'asset/resource', generator: { filename: 'assets/[name].[contenthash][ext]' } },
   ] },
   optimization: { splitChunks: { chunks: 'all' } },
   plugins: [
-    new HtmlWebpackPlugin({ template: './index.html' }),
+    new HtmlWebpackPlugin({ template: './index.html', favicon: './src/assets/favicon.png' }),
     new webpack.DefinePlugin({
       'process.env.PLAYSPOT_API_BASE_URL': JSON.stringify(process.env.PLAYSPOT_API_BASE_URL || ''),
     }),

@@ -1,11 +1,15 @@
 const API_BASE_URL = (process.env.PLAYSPOT_API_BASE_URL || '/api/v1').replace(/\/$/, '');
-const REFRESH_KEY = 'playspot-web.refresh-token.v1';
 const TIMEOUT_MS = 15000;
+/** Not a secret: only tells a new tab that this browser had signed in, so it knows to ask for a session. */
+const SIGNED_IN_HINT = 'playspot-web.signed-in';
+const AUTH_CHANNEL = 'playspot-auth';
+const LEGACY_REFRESH_KEY = 'playspot-web.refresh-token.v1';
 
 let accessToken = null;
-let memoryRefreshToken = null;
 let refreshInFlight = null;
 let sessionExpiredHandler = () => {};
+let authChannel = null;
+const authListeners = new Set();
 
 export class ApiError extends Error {
   constructor(message, { status = 0, code = 'NETWORK_ERROR', details = [] } = {}) {
@@ -17,40 +21,65 @@ export class ApiError extends Error {
   }
 }
 
+function readHint() { try { return window.localStorage.getItem(SIGNED_IN_HINT) === '1'; } catch { return true; } }
+function writeHint(signedIn) {
+  try { if (signedIn) window.localStorage.setItem(SIGNED_IN_HINT, '1'); else window.localStorage.removeItem(SIGNED_IN_HINT); }
+  catch { /* Storage is optional; a refresh attempt still finds the cookie. */ }
+}
+
+function channel() {
+  if (authChannel || typeof BroadcastChannel === 'undefined') return authChannel;
+  authChannel = new BroadcastChannel(AUTH_CHANNEL);
+  authChannel.onmessage = event => authListeners.forEach(listener => listener(event.data));
+  return authChannel;
+}
+
+/** Other tabs of this browser hear sign-ins and sign-outs, so every tab stays in the same state. */
+export function onAuthBroadcast(listener) {
+  channel();
+  authListeners.add(listener);
+  const onStorage = event => {
+    if (event.key !== SIGNED_IN_HINT) return;
+    listener({ type: event.newValue === '1' ? 'signed-in' : 'signed-out' });
+  };
+  window.addEventListener('storage', onStorage);
+  return () => { authListeners.delete(listener); window.removeEventListener('storage', onStorage); };
+}
+
+function broadcast(type) { try { channel()?.postMessage({ type }); } catch { /* Other tabs catch up on their next request. */ } }
+
 export function setSessionExpiredHandler(handler) {
   sessionExpiredHandler = typeof handler === 'function' ? handler : () => {};
 }
 
-export function setSession(tokens) {
-  if (!tokens?.accessToken || !tokens?.refreshToken) {
-    throw new ApiError('The server returned an incomplete sign-in session.', { code: 'INVALID_SESSION' });
-  }
+/** The refresh token never reaches JavaScript: the server keeps it in an HttpOnly cookie for this browser. */
+export function setSession(tokens, { announce = true } = {}) {
+  if (!tokens?.accessToken) throw new ApiError('The server returned an incomplete sign-in session.', { code: 'INVALID_SESSION' });
   accessToken = tokens.accessToken;
-  memoryRefreshToken = tokens.refreshToken;
-  try {
-    window.sessionStorage.setItem(REFRESH_KEY, tokens.refreshToken);
-    return null;
-  } catch {
-    return 'Your browser blocked tab storage. You may need to sign in again after reloading.';
-  }
+  writeHint(true);
+  try { window.sessionStorage.removeItem(LEGACY_REFRESH_KEY); } catch { /* Older builds kept a token here. */ }
+  if (announce) broadcast('signed-in');
+  return null;
 }
 
-export function clearSession() {
+export function clearSession({ announce = false } = {}) {
   accessToken = null;
-  memoryRefreshToken = null;
-  try { window.sessionStorage.removeItem(REFRESH_KEY); } catch { /* Storage may be unavailable. */ }
+  writeHint(false);
+  if (announce) broadcast('signed-out');
 }
 
 export function getAccessToken() { return accessToken; }
 
+/** Absolute URL for an API-relative path such as a user's `avatarPath`. */
+export function apiUrl(path) {
+  const value = String(path || '');
+  if (!value || /^https?:\/\//i.test(value)) return value;
+  return `${API_BASE_URL}${value.startsWith('/') ? value : `/${value}`}`;
+}
+
 export function getSocketUrl() {
   if (/^https?:\/\//i.test(API_BASE_URL)) return new URL(API_BASE_URL).origin;
   return window.location.origin;
-}
-
-function getRefreshToken() {
-  try { return window.sessionStorage.getItem(REFRESH_KEY) || memoryRefreshToken; }
-  catch { return memoryRefreshToken; }
 }
 
 async function readPayload(response) {
@@ -65,18 +94,20 @@ async function readPayload(response) {
   if (payload?.success !== true || !Object.hasOwn(payload, 'data')) {
     throw new ApiError('The server response was not in the expected format.', { status: response.status, code: 'INVALID_RESPONSE' });
   }
-  return payload.data;
+  return { data: payload.data, meta: payload.meta };
 }
 
-async function rawRequest(path, { method = 'GET', body, token, signal, headers: requestHeaders } = {}) {
+async function rawRequest(path, { method = 'GET', body, token, signal, headers: requestHeaders, withMeta = false, timeoutMs = TIMEOUT_MS } = {}) {
   const multipart = typeof FormData !== 'undefined' && body instanceof FormData;
   const controller = !signal && typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), TIMEOUT_MS) : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   try {
     const response = await fetch(`${API_BASE_URL}${path}`, {
       method,
+      credentials: 'include',
       headers: {
         Accept: 'application/json',
+        'X-PlaySpot-Client': 'web',
         ...(body === undefined || multipart ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(requestHeaders || {}),
@@ -84,7 +115,8 @@ async function rawRequest(path, { method = 'GET', body, token, signal, headers: 
       ...(body === undefined ? {} : { body: multipart ? body : JSON.stringify(body) }),
       ...(signal ? { signal } : controller ? { signal: controller.signal } : {}),
     });
-    return await readPayload(response);
+    const payload = await readPayload(response);
+    return withMeta ? payload : payload.data;
   } catch (error) {
     if (error instanceof ApiError) throw error;
     const timedOut = error?.name === 'AbortError';
@@ -98,12 +130,16 @@ async function rawRequest(path, { method = 'GET', body, token, signal, headers: 
   }
 }
 
+/** Only one tab refreshes at a time, so tabs never race to rotate the same cookie. */
+function withRefreshLock(task) {
+  if (typeof navigator !== 'undefined' && navigator.locks?.request) return navigator.locks.request('playspot-refresh', task);
+  return task();
+}
+
 async function rotateRefreshToken() {
   if (!refreshInFlight) {
-    const refreshToken = getRefreshToken();
-    if (!refreshToken) throw new ApiError('Your session has expired. Please sign in again.', { status: 401, code: 'SESSION_EXPIRED' });
-    refreshInFlight = rawRequest('/auth/refresh', { method: 'POST', body: { refreshToken } })
-      .then(tokens => { setSession(tokens); return tokens; })
+    refreshInFlight = withRefreshLock(() => rawRequest('/auth/refresh', { method: 'POST', body: {} }))
+      .then(tokens => { setSession(tokens, { announce: false }); return tokens; })
       .catch(error => {
         if (error.status === 401) { clearSession(); sessionExpiredHandler(); }
         throw error;
@@ -129,9 +165,24 @@ export async function apiRequest(path, options = {}) {
   }
 }
 
+/** Fetches a protected file (such as a chat attachment) and returns a Blob. */
+export async function apiBlob(path) {
+  const run = token => fetch(apiUrl(path), { credentials: 'include', headers: { 'X-PlaySpot-Client': 'web', ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
+  let response = await run(accessToken);
+  if (response.status === 401) { const tokens = await rotateRefreshToken(); response = await run(tokens.accessToken); }
+  if (!response.ok) throw new ApiError(response.status === 404 ? 'This file is no longer available.' : 'The file could not be downloaded.', { status: response.status });
+  return response.blob();
+}
+
+/** Opens the session this browser already has (in any tab), if any. */
 export async function restoreSession() {
-  if (!getRefreshToken()) return null;
-  const tokens = await rotateRefreshToken();
-  const user = await apiRequest('/auth/me');
-  return { ...tokens, user };
+  if (!readHint()) return null;
+  try {
+    const tokens = await rotateRefreshToken();
+    const user = await apiRequest('/auth/me');
+    return { ...tokens, user };
+  } catch (error) {
+    if (error.status === 401) return null;
+    throw error;
+  }
 }

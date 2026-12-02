@@ -4,6 +4,10 @@ import WorkspaceFrame from '../components/WorkspaceFrame';
 import { Button, Card } from '../components/ui';
 import { apiRequest } from '../services/apiClient';
 import { uploadPaymentReceipt } from '../services/uploads';
+import { useAuth } from '../auth/AuthContext';
+import { useDialog } from '../components/Dialog';
+import TournamentLeaderboard from '../components/TournamentLeaderboard';
+import Icon, { SportLabel } from '../components/Icon';
 
 const money = paisa => `PKR ${(Number(paisa || 0) / 100).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
 const label = value => String(value || '').replaceAll('_', ' ').toLowerCase().replace(/^\w/, character => character.toUpperCase());
@@ -11,6 +15,8 @@ const dateTime = value => value ? new Date(value).toLocaleString() : 'Time not a
 
 export default function PlayerTournamentDetailPage() {
   const { tournamentId } = useParams();
+  const { user } = useAuth();
+  const dialog = useDialog();
   const navigate = useNavigate();
   const [tournament, setTournament] = useState(null);
   const [team, setTeam] = useState(null);
@@ -58,7 +64,7 @@ export default function PlayerTournamentDetailPage() {
   const participant = team?.participant;
   const registered = Boolean(participant);
   const teamSize = Number(tournament?.teamSize || 1);
-  const teamTotalPaisa = Number(participant?.totalEntryFeePaisa ?? tournament?.entryFeePerPlayerPaisa * teamSize ?? 0);
+  const teamTotalPaisa = Number(participant?.totalEntryFeePaisa ?? (tournament?.entryFeePerPlayerPaisa ?? 0) * teamSize);
   const chat = conversations.find(item => item.tournament?.id === tournamentId);
   const registrations = Number(tournament?.registeredTeams ?? tournament?.participants?.length ?? 0);
   const canRegister = tournament?.status === 'UPCOMING' && tournament?.registrationOpen && registrations < Number(tournament?.maxTeams || 0) && new Date(tournament?.startsAt) > new Date();
@@ -128,9 +134,9 @@ export default function PlayerTournamentDetailPage() {
   }
 
   async function withdraw() {
-    if (!window.confirm('Withdraw your team? A settled payment may become refund pending.')) return;
+    if (!await dialog.confirm({ title: 'Withdraw your team?', message: 'Your team leaves the tournament and its group chat. If you already paid, the organizer is asked to refund you.', confirmLabel: 'Withdraw team', cancelLabel: 'Stay registered', tone: 'danger' })) return;
     setBusy(true); setError(''); setNotice('');
-    try { const result = await apiRequest(`/tournaments/${tournamentId}/teams/me`, { method: 'DELETE' }); setNotice(result.refundStatus === 'REFUND_PENDING' ? 'Team withdrawn. A refund is pending vendor review.' : 'Team withdrawn.'); await load(); }
+    try { const result = await apiRequest(`/tournaments/${tournamentId}/teams/me`, { method: 'DELETE' }); setNotice(result.refundStatus === 'REFUNDED' ? 'Team withdrawn and your entry fee was refunded.' : result.refundStatus === 'REFUND_PENDING' ? 'Team withdrawn. The organizer has been asked to refund your entry fee; you will be notified when it is sent.' : 'Team withdrawn.'); await load(); }
     catch (requestError) { setError(requestError.message); }
     finally { setBusy(false); }
   }
@@ -157,7 +163,7 @@ export default function PlayerTournamentDetailPage() {
     <div className="feature-heading"><div><p className="account-kicker">Tournament registration</p><h1>{tournament?.title || 'Tournament details'}</h1><p className="account-subtitle">Registration counts, payment and standings refresh from PlaySpot.</p></div><Button variant="secondary" onClick={load} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</Button></div>
     {(error) && <div role="alert" className="form-message form-message-error">{error}</div>}{notice && <div role="status" className="form-message form-message-success">{notice}</div>}
     {loading ? <Card className="feature-card">Loading tournament…</Card> : tournament && <div className="feature-columns">
-      <Card className="feature-card"><p>{tournament.sport?.name} · {tournament.venue?.name} · {label(tournament.status)}</p><h2>{tournament.title}</h2><p>{dateTime(tournament.startsAt)} · {registrations}/{tournament.maxTeams} teams · {Math.max(0, Number(tournament.maxTeams) - registrations)} spots left</p><p>Team size {teamSize} · {money(tournament.entryFeePerPlayerPaisa)} per player · Total team fee {money(teamTotalPaisa)}</p>
+      <Card className="feature-card"><p className="icon-line"><SportLabel sport={tournament.sport} /> · {tournament.venue?.name} · {label(tournament.status)}</p><h2>{tournament.title}</h2>{tournament.status === 'ACTIVE' && <p className="feature-note">This tournament is in progress. Registration closed at the start time.</p>}{tournament.status === 'COMPLETED' && <p className="feature-note">This tournament is completed{tournament.winnerTeamName ? ` · Winner: ${tournament.winnerTeamName}` : ''}.</p>}<p>{dateTime(tournament.startsAt)} · {registrations}/{tournament.maxTeams} teams · {Math.max(0, Number(tournament.maxTeams) - registrations)} spots left</p><p>Team size {teamSize} · {money(tournament.entryFeePerPlayerPaisa)} per player · Total team fee {money(teamTotalPaisa)}</p>
         {registered ? <><h3>Your team: {participant.teamName}</h3><p>{participant.teamMemberNames?.join(', ') || 'Individual entry'} · Payment {label(participant.paymentStatus)}</p><Button type="button" variant="secondary" onClick={withdraw} disabled={busy}>Withdraw team</Button>
           {teamTotalPaisa > 0 && <section className="tournament-payment"><h3>Team entry payment</h3>{activePayment ? <p><strong>{label(activePayment.method)} · {label(activePayment.status)}</strong> · {money(activePayment.amountPaisa)}</p> : <>
               <label className="discovery-field" htmlFor="tournament-payment-method">Payment method<select id="tournament-payment-method" value={paymentMethod} onChange={event => setPaymentMethod(event.target.value)}><option value="ONLINE">Online checkout</option><option value="PAY_AT_VENUE">Pay at venue</option><option value="BANK_TRANSFER">Bank transfer</option></select></label>
@@ -169,10 +175,11 @@ export default function PlayerTournamentDetailPage() {
             {activePayment?.method === 'BANK_TRANSFER' && instructions && <div className="feature-note"><h4>{instructions.bankName}</h4><p>Account title · {instructions.accountTitle}</p>{instructions.iban && <p>IBAN · {instructions.iban}</p>}{instructions.accountNumber && <p>Account number · {instructions.accountNumber}</p>}{instructions.instructions && <p>{instructions.instructions}</p>}<Button type="button" variant="secondary" onClick={shareBankDetails}>Share bank details on WhatsApp</Button></div>}
             {activePayment?.method === 'BANK_TRANSFER' && ['AWAITING_TRANSFER', 'REJECTED'].includes(activePayment.status) && <form className="receipt-form" onSubmit={uploadReceipt}><label>Upload transfer receipt (PDF, JPG or PNG, max 5 MB)<input type="file" name="receipt" accept="application/pdf,image/jpeg,image/png" required /></label><Button disabled={busy}>{busy ? 'Uploading…' : 'Submit receipt'}</Button></form>}
           </section>}
-        </> : canRegister ? <form className="feature-form" onSubmit={register}><h2>Register your team</h2><label>Team name<input value={teamName} onChange={event => setTeamName(event.target.value)} maxLength="120" required /></label>{teamSize > 1 && <label>Teammate names (one per line; {teamSize - 1} required)<textarea rows="4" value={memberNames} onChange={event => setMemberNames(event.target.value)} required /></label>}{teamTotalPaisa > 0 && <label className="form-span">Payment method<select value={paymentMethod} onChange={event => setPaymentMethod(event.target.value)}><option value="ONLINE">Online checkout</option><option value="PAY_AT_VENUE">Pay at venue</option><option value="BANK_TRANSFER">Bank transfer</option></select></label>}<p className="feature-note form-span">The server confirms the team registration and creates the selected payment method. Team entry payment is based on all players in the team.</p><Button className="form-span" disabled={busy || !canRegister}>{busy ? 'Registering team…' : 'Register team'}</Button></form> : <p className="feature-note">Registration is closed or the tournament has reached its team limit.</p>}
+        </> : canRegister ? <form className="feature-form" onSubmit={register}><h2>Register your team</h2><label>Team name<input value={teamName} onChange={event => setTeamName(event.target.value)} maxLength="120" required /></label>{teamSize > 1 && <label>Teammate names (one per line; {teamSize - 1} required)<textarea rows="4" value={memberNames} onChange={event => setMemberNames(event.target.value)} required /></label>}{teamTotalPaisa > 0 && <label className="form-span">Payment method<select value={paymentMethod} onChange={event => setPaymentMethod(event.target.value)}><option value="ONLINE">Online checkout</option><option value="PAY_AT_VENUE">Pay at venue</option><option value="BANK_TRANSFER">Bank transfer</option></select></label>}<p className="feature-note form-span">The server confirms the team registration and creates the selected payment method. Team entry payment is based on all players in the team.</p><Button className="form-span" disabled={busy || !canRegister}>{busy ? 'Registering team…' : 'Register team'}</Button></form> : <p className="feature-note">{tournament.status === 'UPCOMING' ? 'Registration is closed or the tournament has reached its team limit.' : 'Registration is closed for this tournament.'}</p>}
         {registered && chat && <Button type="button" variant="secondary" onClick={openChat}>Open tournament group chat</Button>}
       </Card>
-      <Card className="feature-card"><h2>Standings</h2>{leaderboard.length ? <div className="table-wrap"><table><thead><tr><th>Rank</th><th>Team</th><th>Wins</th><th>Points</th></tr></thead><tbody>{leaderboard.map(row => <tr key={row.userId}><td>{row.rank}</td><td>{row.teamName || row.playerName}</td><td>{row.wins}</td><td>{row.points}</td></tr>)}</tbody></table></div> : <p>No standings are available yet.</p>}<h2>Registered teams</h2>{(tournament.participants || []).map(item => <p key={item.id}>{item.teamName} · {item.wins || 0} wins · {item.points || 0} points</p>)}</Card>
+      {tournament.status === 'COMPLETED' && tournament.prizePaisa > 0 && tournament.winnerTeamName && <Card className={`feature-card prize-card${tournament.prizeRecipientUserId === user?.id ? ' is-you' : ''}`}><p className="account-kicker">Prize · {money(tournament.prizePaisa)}</p><h2><Icon name="trophy" size={23} /> {tournament.winnerTeamName}</h2><p>{tournament.prizeStatus === 'PAID' ? `Prize paid${tournament.prizePaidAt ? ` on ${new Date(tournament.prizePaidAt).toLocaleDateString()}` : ''}.` : tournament.prizeRecipientUserId === user?.id ? 'Congratulations! The organizer will send your prize; you will be notified when it is paid.' : 'The organizer is arranging the prize payout.'}</p></Card>}
+      <Card className="feature-card"><TournamentLeaderboard tournamentId={tournamentId} winnerTeamName={tournament.winnerTeamName} highlightUserId={user?.id} refreshKey={leaderboard.length} /></Card>
     </div>}
   </section></WorkspaceFrame>;
 }

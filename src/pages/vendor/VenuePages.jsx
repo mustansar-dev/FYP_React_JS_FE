@@ -3,20 +3,33 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { Button, Card, Field } from '../../components/ui';
 import { apiRequest } from '../../services/apiClient';
+import { useDialog } from '../../components/Dialog';
+import Icon, { FacilityLabel, SportLabel } from '../../components/Icon';
 import { DAYS, EmptyCard, ErrorCard, VendorPage, formatError, money, rowsOf, useLoad } from './shared';
 
 export function VendorVenuesPage() {
   const { state } = useLocation();
   const result = useLoad('/vendors/me/venues', []);
   const bank = useLoad('/vendors/me/payment-instructions');
+  const reviews = useLoad('/vendors/me/reviews?limit=1');
+  const refunds = useLoad('/vendors/me/payments/refunds?limit=1');
   const venues = rowsOf(result.data, 'venues');
-  return <VendorPage title="Your venues" subtitle="Manage venue information, publishing, courts and photos." actions={<><Button as={Link} to="/vendor/payment-instructions" variant="secondary">$ Bank details</Button><Button as={Link} to="/vendor/venues/new">Add venue</Button></>}>
+  const addOnCount = venues.reduce((sum, venue) => sum + (venue.equipment || []).filter(item => item.active).length, 0);
+  const pendingRefunds = Array.isArray(refunds.data) ? refunds.data.length : 0;
+  const cards = [
+    { to: '/vendor/add-ons', icon: 'addons', glyph: 'package', title: 'Add-ons', body: result.loading ? 'Loading…' : `${addOnCount} active ${addOnCount === 1 ? 'item' : 'items'} for rent or sale` },
+    { to: '/vendor/payment-instructions', icon: 'bank', glyph: 'bank', title: 'Bank transfer details', body: bank.loading ? 'Checking…' : bank.data?.configured && bank.data?.active ? `${bank.data.bankName} · active at checkout` : 'Add the account players pay into' },
+    { to: '/vendor/reviews', icon: 'reviews', glyph: 'star', title: 'Reviews', body: reviews.loading ? 'Loading…' : reviews.data ? `★ ${Number(reviews.data.ratingAverage || 0).toFixed(1)} from ${reviews.data.ratingCount || 0} · ${reviews.data.unansweredCount || 0} awaiting reply` : 'Read and reply to player reviews', badge: reviews.data?.unansweredCount },
+    { to: '/vendor/refunds', icon: 'refunds', glyph: 'refund', title: 'Refunds', body: refunds.loading ? 'Checking…' : pendingRefunds ? 'Players are waiting for money back' : 'No refunds waiting', badge: pendingRefunds ? Number(refunds.meta?.total ?? pendingRefunds) : 0 },
+  ];
+  return <VendorPage title="Venue" subtitle="Your venues, courts and photos, plus add-ons, bank details, reviews and refunds." actions={<Button as={Link} to="/vendor/venues/new"><Icon name="plus" size={18} />Add venue</Button>}>
     {state?.notice && <div className="form-message form-message-success" role="status">{state.notice}</div>}
-    <ErrorCard error={result.error || bank.error} retry={() => Promise.all([result.load(), bank.load()])} />
-    <Card className="vendor-bank-transfer-card"><span className="vendor-money-icon" aria-hidden="true">$</span><div><h2>Bank transfer details</h2><p>{bank.loading ? 'Checking saved account details…' : bank.data?.configured && bank.data?.active ? `${bank.data.bankName} · active for player checkout` : 'Add or update the account players use for booking and team entry.'}</p></div><Button as={Link} to="/vendor/payment-instructions" variant="secondary">Manage details</Button></Card>
+    <ErrorCard error={result.error} retry={result.load} />
+    <div className="venue-hub-grid">{cards.map(card => <Link key={card.to} to={card.to} className="venue-hub-card"><span className={`venue-hub-icon is-${card.icon}`}><Icon name={card.glyph} size={24} /></span><span className="venue-hub-copy"><strong>{card.title}</strong><small>{card.body}</small></span>{card.badge ? <b className="nav-badge" aria-label={`${card.badge} waiting`}>{card.badge}</b> : <Icon name="chevronRight" size={20} className="venue-hub-arrow" />}</Link>)}</div>
+    <div className="vendor-section-heading"><h2>Your venues</h2></div>
     {result.loading ? <Card className="vendor-empty">Loading venues…</Card> : venues.length ? <div className="vendor-card-grid">{venues.map(venue => <Card key={venue.id} className="vendor-venue-card">
-      <span className={`status-pill ${venue.published ? 'status-live' : ''}`}>{venue.published ? 'Published' : 'Draft'}</span><h2>{venue.name}</h2><p>{venue.address} · {venue.city}</p><p>{(venue.sports || []).join(' / ')} · {(venue.grounds || []).filter(court => court.isActive !== false).length} active courts · {(venue.equipment || []).filter(item => item.active).length} add-ons</p>
-      <div className="button-row"><Button as={Link} to={`/vendor/venues/${venue.id}`}>Edit venue</Button><Button as={Link} to={`/vendor/add-ons?venueId=${venue.id}`} variant="secondary">Manage add-ons</Button></div>
+      <span className={`status-pill ${venue.published ? 'status-live' : ''}`}>{venue.published ? 'Published' : 'Draft'}</span><h2>{venue.name}</h2><p className="icon-line"><Icon name="mapPin" size={16} />{venue.address} · {venue.city}</p>{(venue.sports || []).length > 0 && <p className="venue-sports">{venue.sports.map(sport => <SportLabel key={sport} sport={sport} />)}</p>}<p className="vendor-venue-stats"><span><Icon name="court" size={16} />{(venue.grounds || []).filter(court => court.isActive !== false).length} active courts</span><span><Icon name="package" size={16} />{(venue.equipment || []).filter(item => item.active).length} add-ons</span></p>
+      <div className="button-row"><Button as={Link} to={`/vendor/venues/${venue.id}`}><Icon name="edit" size={17} />Edit venue</Button><Button as={Link} to={`/vendor/add-ons?venueId=${venue.id}`} variant="secondary"><Icon name="package" size={17} />Add-ons</Button><Button as={Link} to={`/vendor/availability?venueId=${venue.id}`} variant="quiet"><Icon name="clock" size={17} />Availability</Button></div>
     </Card>)}</div> : <EmptyCard title="No venues yet"><p>Your venue records will appear here after you create one.</p><Button as={Link} to="/vendor/venues/new">Create venue</Button></EmptyCard>}
   </VendorPage>;
 }
@@ -40,9 +53,10 @@ export function VendorVenueEditorPage() {
   const { venueId } = useParams();
   const creating = venueId === 'new';
   const navigate = useNavigate();
+  const dialog = useDialog();
   const { user } = useAuth();
   const [venue, setVenue] = useState(null);
-  const [venues, setVenues] = useState([]);
+  const [, setVenues] = useState([]);
   const [sports, setSports] = useState([]);
   const [amenities, setAmenities] = useState([]);
   const [form, setForm] = useState(emptyVenue);
@@ -138,7 +152,7 @@ export function VendorVenueEditorPage() {
     finally { setSaving(false); }
   }
   async function removeCourt(item) {
-    if (!window.confirm(`Deactivate ${item.name}? Existing bookings remain in the records.`)) return;
+    if (!await dialog.confirm({ title: `Deactivate ${item.name}?`, message: 'Players can no longer book it. Existing bookings stay in your records.', confirmLabel: 'Deactivate court', tone: 'danger' })) return;
     setError('');
     try { await apiRequest(`/venues/${venue.id}/courts/${item.id}`, { method: 'DELETE' }); await load(); setNotice('Court deactivated.'); }
     catch (requestError) { setError(requestError.message); }
@@ -163,7 +177,7 @@ export function VendorVenueEditorPage() {
     finally { setUploading(false); }
   }
   async function removeMedia(item) {
-    if (!window.confirm(`Remove ${item.fileName || 'this media item'} from the venue?`)) return;
+    if (!await dialog.confirm({ title: 'Remove this photo or video?', message: `${item.fileName || 'This file'} will be removed from the venue page.`, confirmLabel: 'Remove', tone: 'danger' })) return;
     try { await apiRequest(`/venues/${venue.id}/media/${item.id}`, { method: 'DELETE' }); await load(); setNotice('Venue media removed.'); }
     catch (requestError) { setError(requestError.message); }
   }
@@ -171,7 +185,7 @@ export function VendorVenueEditorPage() {
   const courts = (venue?.grounds || []).filter(item => item.isActive !== false);
   const media = venue?.media || [];
   const verificationPending = user?.vendorProfile?.verificationStatus === 'PENDING';
-  return <VendorPage title={creating ? 'Create a venue' : venue?.name || 'Venue details'} subtitle="Venue coordinates, courts and media feed the player discovery and booking flows." actions={<Button as={Link} to="/vendor/venues" variant="secondary">Back to venues</Button>}>
+  return <VendorPage title={creating ? 'Create a venue' : venue?.name || 'Venue details'} subtitle="Venue coordinates, courts and media feed the player discovery and booking flows." actions={<Button as={Link} to="/vendor/venues" variant="secondary">Back to Venue</Button>}>
     {loading ? <Card className="vendor-empty">Loading venue data…</Card> : <>
       <ErrorCard error={error} retry={load} />
       {notice && <div role="status" className="form-message form-message-success">{notice}</div>}
@@ -183,22 +197,22 @@ export function VendorVenueEditorPage() {
           <label className="vendor-field vendor-span" htmlFor="vendor-venue-address">Address<input id="vendor-venue-address" value={form.address} onChange={event => setVenueField('address', event.target.value)} maxLength={500} required /></label>
           <Field id="vendor-venue-location-note" label="Area / location note" value={form.locationNote} onChange={event => setVenueField('locationNote', event.target.value)} maxLength={160} />
           <label className="vendor-field vendor-span" htmlFor="vendor-venue-description">Description<textarea id="vendor-venue-description" value={form.description} onChange={event => setVenueField('description', event.target.value)} maxLength={4000} rows={4} /></label>
-          <div className="vendor-location-block vendor-span"><div className="vendor-panel-heading"><div><h3>Map coordinates</h3><p>Players use saved coordinates for nearby distance sorting.</p></div><Button type="button" variant="secondary" onClick={useDeviceLocation} disabled={locationBusy}>{locationBusy ? 'Reading location…' : 'Use device location'}</Button></div>
+          <div className="vendor-location-block vendor-span"><div className="vendor-panel-heading"><div><h3>Map coordinates</h3><p>Players use saved coordinates for nearby distance sorting.</p></div><Button type="button" variant="secondary" onClick={useDeviceLocation} disabled={locationBusy}><Icon name="mapPin" size={17} />{locationBusy ? 'Reading location…' : 'Use device location'}</Button></div>
             <div className="vendor-form two-up"><Field id="vendor-venue-latitude" label="Latitude" type="number" step="any" min="-90" max="90" value={form.latitude} onChange={event => setVenueField('latitude', event.target.value)} placeholder="31.530470" /><Field id="vendor-venue-longitude" label="Longitude" type="number" step="any" min="-180" max="180" value={form.longitude} onChange={event => setVenueField('longitude', event.target.value)} placeholder="74.453160" /></div>
             <small>Browser location permission is required. Coordinates remain editable if GPS is unavailable.</small>
           </div>
-          <fieldset className="vendor-check-group vendor-span"><legend>Sports</legend>{sports.length ? <div className="vendor-check-list">{sports.map(item => <label key={item.id}><input type="checkbox" checked={form.sports.includes(item.name)} onChange={() => toggleList('sports', item.name)} />{item.name}</label>)}</div> : <p>Sports catalog is not available.</p>}</fieldset>
-          <fieldset className="vendor-check-group vendor-span"><legend>Facilities</legend><div className="vendor-check-list">{amenities.map(item => <label key={item.id}><input type="checkbox" checked={form.facilities.includes(item.name)} onChange={() => toggleList('facilities', item.name)} />{item.name}</label>)}</div></fieldset>
-          <label className="vendor-check-control vendor-span"><input type="checkbox" checked={form.parkingAvailable} onChange={event => setVenueField('parkingAvailable', event.target.checked)} /> Parking available</label>
+          <fieldset className="vendor-check-group vendor-span"><legend>Sports</legend>{sports.length ? <div className="vendor-check-list">{sports.map(item => <label key={item.id}><input type="checkbox" checked={form.sports.includes(item.name)} onChange={() => toggleList('sports', item.name)} /><SportLabel sport={item} size={18} /></label>)}</div> : <p>Sports catalog is not available.</p>}</fieldset>
+          <fieldset className="vendor-check-group vendor-span"><legend>Facilities</legend><div className="vendor-check-list">{amenities.map(item => <label key={item.id}><input type="checkbox" checked={form.facilities.includes(item.name)} onChange={() => toggleList('facilities', item.name)} /><FacilityLabel name={item.name} size={18} /></label>)}</div></fieldset>
+          <label className="vendor-check-control vendor-span"><input type="checkbox" checked={form.parkingAvailable} onChange={event => setVenueField('parkingAvailable', event.target.checked)} /><FacilityLabel name="Parking" size={18}>Parking available</FacilityLabel></label>
           {form.parkingAvailable && <Field id="vendor-parking-spaces" label="Parking spaces" type="number" min="0" max="100000" value={form.parkingSpaces} onChange={event => setVenueField('parkingSpaces', event.target.value)} />}
           <label className="vendor-check-control vendor-span"><input type="checkbox" checked={form.published} disabled={verificationPending && !venue?.published} onChange={event => setVenueField('published', event.target.checked)} /> Publish this venue</label>
           {verificationPending && <p className="vendor-note vendor-span">The backend keeps vendor accounts pending review from publishing. Save a draft while approval is pending.</p>}
-          <div className="vendor-form-actions vendor-span"><Button disabled={saving || !form.sports.length}>{saving ? 'Saving venue…' : creating ? 'Create venue' : 'Save venue details'}</Button>{!creating && <Button type="button" variant="secondary" onClick={() => window.confirm('Delete this venue? It will be removed from player discovery.') && apiRequest(`/venues/${venue.id}`, { method: 'DELETE' }).then(() => navigate('/vendor/venues', { replace: true })).catch(error => setError(error.message))}>Delete venue</Button>}</div>
+          <div className="vendor-form-actions vendor-span"><Button disabled={saving || !form.sports.length}>{saving ? 'Saving venue…' : creating ? 'Create venue' : 'Save venue details'}</Button>{!creating && <Button type="button" variant="secondary" onClick={async () => { if (!await dialog.confirm({ title: 'Delete this venue?', message: 'It will be removed from player discovery. Past bookings stay in your records.', confirmLabel: 'Delete venue', tone: 'danger' })) return; apiRequest(`/venues/${venue.id}`, { method: 'DELETE' }).then(() => navigate('/vendor/venues', { replace: true })).catch(error => setError(error.message)); }}>Delete venue</Button>}</div>
         </form>
       </Card>
       {!creating && <>
         <Card id="venue-courts" className="vendor-panel"><div className="vendor-panel-heading"><div><h2>Courts and booking hours</h2><p>The same schedule is used for player bookings, availability and tournament reservations.</p></div><Button type="button" variant="secondary" onClick={resetCourt}>Add court</Button></div>
-          {courts.length ? <div className="vendor-court-list">{courts.map(item => <article className="vendor-court-row" key={item.id}><div><h3>{item.name}</h3><p>{item.sport} · {item.indoorOutdoor} · {item.openingTime}–{item.closingTime} · {money(item.hourlyPricePKR)}/hour</p><small>{(item.availableDays || []).join(', ')} · {item.slotDurationMinutes} minute slots</small></div><div className="button-row"><Button type="button" variant="quiet" onClick={() => editCourt(item)}>Edit</Button><Button type="button" variant="quiet" onClick={() => removeCourt(item)}>Deactivate</Button></div></article>)}</div> : <p className="empty-inline">No active courts yet. Add a court before players can book this venue.</p>}
+          {courts.length ? <div className="vendor-court-list">{courts.map(item => <article className="vendor-court-row" key={item.id}><div><h3>{item.name}</h3><p><SportLabel sport={item.sport} /> · {item.indoorOutdoor} · {item.openingTime}–{item.closingTime} · {money(item.hourlyPricePKR)}/hour</p><small>{(item.availableDays || []).join(', ')} · {item.slotDurationMinutes} minute slots</small></div><div className="button-row"><Button type="button" variant="quiet" onClick={() => editCourt(item)}>Edit</Button><Button type="button" variant="quiet" onClick={() => removeCourt(item)}>Deactivate</Button></div></article>)}</div> : <p className="empty-inline">No active courts yet. Add a court before players can book this venue.</p>}
           <form className="vendor-form court-form" onSubmit={saveCourt}><h3 className="vendor-span">{editingCourt ? 'Edit court' : 'Add court'}</h3>
             <Field id="court-name" label="Court name" value={court.name} onChange={event => setCourtField('name', event.target.value)} maxLength={120} required />
             <label className="vendor-field" htmlFor="court-sport">Sport<select id="court-sport" value={court.sport} onChange={event => setCourtField('sport', event.target.value)} required><option value="">Choose a venue sport</option>{form.sports.map(item => <option key={item} value={item}>{item}</option>)}</select></label>

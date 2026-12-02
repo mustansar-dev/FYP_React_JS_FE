@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import WorkspaceFrame from '../../components/WorkspaceFrame';
-import { Button, Card } from '../../components/ui';
+import { Card } from '../../components/ui';
 import { apiRequest } from '../../services/apiClient';
 
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -15,11 +14,13 @@ export const backendUrl = path => /^https?:\/\//i.test(String(path || '')) ? pat
 
 export function useLoad(path, fallback = null) {
   const [data, setData] = useState(fallback);
-  const [loading, setLoading] = useState(true);
+  const [meta, setMeta] = useState(null);
+  const [loading, setLoading] = useState(Boolean(path));
   const [error, setError] = useState('');
   const load = useCallback(async () => {
+    if (!path) { setLoading(false); return; }
     setLoading(true); setError('');
-    try { setData(await apiRequest(path)); }
+    try { const result = await apiRequest(path, { withMeta: true }); setData(result.data); setMeta(result.meta || null); }
     catch (requestError) { setError(requestError.message); }
     finally { setLoading(false); }
   }, [path]);
@@ -29,7 +30,7 @@ export function useLoad(path, fallback = null) {
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [load]);
-  return { data, setData, loading, error, load };
+  return { data, setData, meta, loading, error, load };
 }
 
 export function VendorPage({ title, subtitle, kicker = 'Venue operations', actions, children, className = '' }) {
@@ -44,3 +45,10 @@ export function ErrorCard({ error, retry }) {
 export function EmptyCard({ title, children }) {
   return <Card className="vendor-empty"><h2>{title}</h2>{children}</Card>;
 }
+
+export const REFUND_METHODS = [
+  ['CASH', 'Cash at the venue'], ['BANK_TRANSFER', 'Bank transfer'], ['JAZZCASH', 'JazzCash'], ['EASYPAISA', 'Easypaisa'],
+  ['ORIGINAL_METHOD', 'Original payment method (gateway dashboard)'], ['OTHER', 'Other'],
+];
+export const methodLabel = value => Object.fromEntries(REFUND_METHODS)[value] || statusLabel(value);
+export const dateTime = value => value ? new Date(value).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';

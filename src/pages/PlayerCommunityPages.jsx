@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { useDialog } from '../components/Dialog';
 import WorkspaceFrame from '../components/WorkspaceFrame';
 import { Button, Card } from '../components/ui';
 import { apiRequest } from '../services/apiClient';
+import Icon, { SportLabel } from '../components/Icon';
 
 const money = paisa => `PKR ${(Number(paisa || 0) / 100).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
 const label = value => String(value || '').replaceAll('_', ' ').replaceAll('-', ' ').toLowerCase().replace(/^\w/, character => character.toUpperCase());
@@ -29,9 +31,68 @@ function Page({ title, kicker = 'Player community', subtitle, children, actions 
   return <WorkspaceFrame role="player"><section className="feature-page"><div className="feature-heading"><div><p className="account-kicker">{kicker}</p><h1>{title}</h1>{subtitle && <p className="account-subtitle">{subtitle}</p>}</div>{actions && <div className="button-row">{actions}</div>}</div>{children}</section></WorkspaceFrame>;
 }
 
+function MyRooms({ rows, loading, error, retry }) {
+  const now = Date.now();
+  const isPast = room => new Date(room.endsAt || room.startsAt).getTime() < now || ['CLOSED', 'CANCELLED'].includes(room.status);
+  const upcoming = rows.filter(room => !isPast(room)).sort((a, b) => String(a.startsAt).localeCompare(String(b.startsAt)));
+  const past = rows.filter(isPast).sort((a, b) => String(b.startsAt).localeCompare(String(a.startsAt)));
+  const card = room => <Card className={`feature-card${isPast(room) ? ' is-past' : ''}`} key={room.id}><p className="account-kicker">{room.sport?.name || 'Game room'} · {label(room.visibility)} · {isPast(room) && room.status === 'OPEN' ? 'Played' : label(room.status)}</p><h2>{room.title}</h2><p>{room.locationLabel} · {dateTime(room.startsAt)}</p><p>{room.memberCount}/{room.capacity} players</p><Button as={Link} to={`/player/rooms/${room.id}`} variant="secondary">Open room</Button></Card>;
+  if (loading && !rows.length) return <Card className="feature-card">Loading your rooms…</Card>;
+  if (error && !rows.length) return <Card className="feature-card"><div role="alert" className="form-message form-message-error">{error}</div><Button onClick={retry}>Try again</Button></Card>;
+  if (!rows.length) return <Card className="feature-empty"><h2>No rooms yet</h2><p>Rooms you host or join appear here, including past games.</p><Button as={Link} to="/player/rooms/new">Create a room</Button></Card>;
+  return <>
+    <h2 className="room-section-title">Upcoming ({upcoming.length})</h2>
+    {upcoming.length ? <div className="feature-grid">{upcoming.map(card)}</div> : <p className="field-hint">No upcoming rooms. <Link to="/player/rooms/new">Host one</Link>.</p>}
+    <h2 className="room-section-title">Past rooms ({past.length})</h2>
+    {past.length ? <div className="feature-grid">{past.map(card)}</div> : <p className="field-hint">Rooms you played in or closed will show here.</p>}
+  </>;
+}
+
+const toLocalInput = iso => { if (!iso) return ''; const date = new Date(iso); const pad = value => String(value).padStart(2, '0'); return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`; };
+
+function RoomEditor({ room, onSaved, onCancel }) {
+  const courtRoom = Boolean(room.court?.id);
+  const duration = new Date(room.endsAt) - new Date(room.startsAt);
+  const others = (room.members || []).filter(member => member.userId !== room.organizerUserId).length;
+  const [form, setForm] = useState({ title: room.title, locationLabel: room.locationLabel, startsAt: toLocalInput(room.startsAt), endsAt: toLocalInput(room.endsAt), capacity: String(room.capacity), visibility: room.visibility });
+  const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const set = (key, value) => setForm(current => {
+    const next = { ...current, [key]: value };
+    // Court rooms keep their length, so moving the start moves the end with it.
+    if (key === 'startsAt' && courtRoom && value) next.endsAt = toLocalInput(new Date(new Date(value).getTime() + duration).toISOString());
+    return next;
+  });
+  async function save(event) {
+    event.preventDefault(); setBusy(true); setError('');
+    const body = {};
+    if (form.title.trim() !== room.title) body.title = form.title.trim();
+    if (form.locationLabel.trim() !== room.locationLabel) body.locationLabel = form.locationLabel.trim();
+    const startsAt = new Date(form.startsAt).toISOString(); const endsAt = new Date(form.endsAt).toISOString();
+    if (startsAt !== room.startsAt || endsAt !== room.endsAt) { body.startsAt = startsAt; body.endsAt = endsAt; }
+    if (Number(form.capacity) !== room.capacity) body.capacity = Number(form.capacity);
+    if (form.visibility !== room.visibility) body.visibility = form.visibility;
+    if (!Object.keys(body).length) { setBusy(false); onCancel(); return; }
+    try { const result = await apiRequest(`/game-rooms/${room.id}`, { method: 'PATCH', body }); onSaved(result); }
+    catch (requestError) { setError([requestError.message, ...(requestError.details || []).map(item => item.message)].join(' ')); }
+    finally { setBusy(false); }
+  }
+  return <form className="room-editor" onSubmit={save}>
+    <h3>Edit room</h3>
+    <label>Room name<input value={form.title} minLength={2} maxLength={160} required onChange={event => set('title', event.target.value)} /></label>
+    <label>Location<input value={form.locationLabel} minLength={2} maxLength={255} required onChange={event => set('locationLabel', event.target.value)} /></label>
+    <label>Starts<input type="datetime-local" value={form.startsAt} required onChange={event => set('startsAt', event.target.value)} /></label>
+    <label>Ends<input type="datetime-local" value={form.endsAt} required disabled={courtRoom} onChange={event => set('endsAt', event.target.value)} />{courtRoom && <small>Court rooms keep the same length so everyone’s share stays the same.</small>}</label>
+    <label>Players<input type="number" min={Math.max(2, room.memberCount)} max="50" value={form.capacity} disabled={courtRoom && room.totalCostPaisa > 0 && others > 0} onChange={event => set('capacity', event.target.value)} />{courtRoom && room.totalCostPaisa > 0 && others > 0 && <small>Size is locked once other players have joined a paid court room.</small>}</label>
+    <label>Who can join<select value={form.visibility} onChange={event => set('visibility', event.target.value)}><option value="PUBLIC">Anyone (public)</option><option value="PRIVATE">Invite only (private)</option></select></label>
+    {error && <p role="alert" className="form-message form-message-error">{error}</p>}
+    <div className="button-row"><Button disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</Button><Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button></div>
+  </form>;
+}
+
 export function RoomsPage() {
   const rooms = useData('/game-rooms?limit=50', []); const mine = useData('/game-rooms/me', []);
   const [visibility, setVisibility] = useState('ALL'); const [sportFilter, setSportFilter] = useState('ALL'); const [timeFilter, setTimeFilter] = useState('ALL'); const [query, setQuery] = useState('');
+  const [tab, setTab] = useState('FIND');
   const mineRows = rowsOf(mine.data, 'rooms'); const myIds = new Set(mineRows.map(item => item.id));
   const combined = [...new Map([...rowsOf(rooms.data, 'rooms'), ...mineRows].map(item => [item.id, item])).values()];
   const sportOptions = [...new Set(combined.map(item => item.sport?.name).filter(Boolean))].sort((a, b) => a.localeCompare(b));
@@ -49,10 +110,13 @@ export function RoomsPage() {
   }).sort((a, b) => String(a.startsAt).localeCompare(String(b.startsAt)));
   function clearFilters() { setVisibility('ALL'); setSportFilter('ALL'); setTimeFilter('ALL'); setQuery(''); }
   return <Page title="Games & rooms" subtitle="Find a match, join a room, or organize a game." actions={<><Button as={Link} to="/player/rooms/new">Create a room</Button><Button as={Link} to="/player/tournaments" variant="secondary">Tournaments</Button><Button as={Link} to="/player/leaderboards" variant="secondary">Leaderboard</Button><Button variant="secondary" onClick={() => Promise.all([rooms.load(), mine.load()])}>Refresh</Button></>}>
+    <div className="room-tabs" role="tablist" aria-label="Rooms">{[['FIND', 'Find games'], ['MINE', 'My rooms']].map(([value, text]) => <button key={value} type="button" role="tab" aria-selected={tab === value} className={tab === value ? 'selected' : ''} onClick={() => setTab(value)}>{text}{value === 'MINE' && mineRows.length ? ` (${mineRows.length})` : ''}</button>)}</div>
+    {tab === 'MINE' ? <MyRooms rows={mineRows} loading={mine.loading} error={mine.error} retry={mine.load} /> : <>
     {rooms.error && !rowsOf(rooms.data, 'rooms').length && <Card className="feature-card"><div role="alert" className="form-message form-message-error">{rooms.error}</div><Button onClick={() => Promise.all([rooms.load(), mine.load()])}>Try again</Button></Card>}
     {mine.error && <p className="field-hint" role="status">Your joined private rooms could not be loaded. Public rooms are still available.</p>}
     <Card className="room-filter-bar"><label className="feature-filter">Search games<input value={query} onChange={event => setQuery(event.target.value)} placeholder="Game, sport, or area" /></label><label className="feature-filter">Sport<select value={sportFilter} onChange={event => setSportFilter(event.target.value)}><option value="ALL">All sports</option>{sportOptions.map(item => <option key={item}>{item}</option>)}</select></label><label className="feature-filter">Room type<select value={visibility} onChange={event => setVisibility(event.target.value)}><option value="ALL">Public and joined private</option><option value="PUBLIC">Public</option><option value="PRIVATE">Private rooms I joined</option></select></label><label className="feature-filter">When<select value={timeFilter} onChange={event => setTimeFilter(event.target.value)}><option value="ALL">Upcoming</option><option value="TODAY">Today</option><option value="WEEK">Next 7 days</option></select></label><Button type="button" variant="quiet" onClick={clearFilters}>Clear filters</Button><strong className="room-results-count">{rooms.loading || mine.loading ? 'Loading games…' : `${list.length} game${list.length === 1 ? '' : 's'}`}</strong></Card>
-    {rooms.loading || mine.loading ? <Card className="feature-card">Loading games and rooms…</Card> : list.length ? <div className="feature-grid">{list.map(room => <Card className="feature-card" key={room.id}><p className="account-kicker">{room.sport?.name || 'Game room'} · {label(room.visibility)} · {label(room.status)}</p><h2>{room.title}</h2><p>{room.locationLabel} · {dateTime(room.startsAt)}</p><p>{room.memberCount}/{room.capacity} players · {money(room.perPlayerSharePaisa)} estimated share / player</p><Button as={Link} to={`/player/rooms/${room.id}`} variant="secondary">{myIds.has(room.id) ? 'Open room' : 'View and join'}</Button></Card>)}</div> : <Card className="feature-empty feature-card"><h2>No games match these filters</h2><p>Try another sport or time, or create a room for your group.</p><div className="button-row"><Button type="button" variant="secondary" onClick={clearFilters}>Clear filters</Button><Button as={Link} to="/player/rooms/new">Create a room</Button></div></Card>}
+    {rooms.loading || mine.loading ? <Card className="feature-card">Loading games and rooms…</Card> : list.length ? <div className="feature-grid">{list.map(room => <Card className="feature-card" key={room.id}><p className="account-kicker">{room.sport?.name ? <SportLabel sport={room.sport} /> : 'Game room'} · {label(room.visibility)} · {label(room.status)}</p><h2>{room.title}</h2><p className="icon-line"><Icon name="mapPin" size={15} />{room.locationLabel} · {dateTime(room.startsAt)}</p><p className="icon-line"><Icon name="users" size={15} />{room.memberCount}/{room.capacity} players · {money(room.perPlayerSharePaisa)} estimated share / player</p><Button as={Link} to={`/player/rooms/${room.id}`} variant="secondary">{myIds.has(room.id) ? 'Open room' : 'View and join'}</Button></Card>)}</div> : <Card className="feature-empty feature-card"><h2>No games match these filters</h2><p>Try another sport or time, or create a room for your group.</p><div className="button-row"><Button type="button" variant="secondary" onClick={clearFilters}>Clear filters</Button><Button as={Link} to="/player/rooms/new">Create a room</Button></div></Card>}
+    </>}
   </Page>;
 }
 
@@ -85,7 +149,7 @@ export function CreateRoomPage() {
     if (!form.courtId || !form.date) { setAvailability(null); setAvailabilityError(''); return () => { active = false; }; }
     setAvailabilityLoading(true); setAvailabilityError(''); setAvailability(null);
     apiRequest(`/courts/${encodeURIComponent(form.courtId)}/availability?date=${encodeURIComponent(form.date)}`)
-      .then(result => { if (active) { setAvailability(result); if (form.startTime && !result?.slots?.some(slot => slot.startTime === form.startTime && slot.available)) setForm(current => ({ ...current, startTime: '' })); } })
+      .then(result => { if (active) { setAvailability(result); setForm(current => current.startTime && !result?.slots?.some(slot => slot.startTime === current.startTime && slot.available) ? { ...current, startTime: '' } : current); } })
       .catch(requestError => { if (active) setAvailabilityError(requestError.message); })
       .finally(() => { if (active) setAvailabilityLoading(false); });
     return () => { active = false; };
@@ -162,7 +226,8 @@ export function CreateRoomPage() {
 }
 
 export function RoomDetailPage() {
-  const { roomId } = useParams(); const navigate = useNavigate(); const { user } = useAuth();
+  const { roomId } = useParams(); const navigate = useNavigate(); const { user } = useAuth(); const dialog = useDialog();
+  const [editing, setEditing] = useState(false);
   const roomData = useData(`/game-rooms/${roomId}`); const mineData = useData('/game-rooms/me', []);
   const [inviteCode, setInviteCode] = useState(''); const [notice, setNotice] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const rooms = rowsOf(mineData.data, 'rooms'); const member = rooms.some(item => item.id === roomId); const room = roomData.data?.room || roomData.data; const host = room?.organizerUserId === user?.id;
@@ -184,25 +249,23 @@ export function RoomDetailPage() {
     finally { setBusy(false); }
   }
   const closedOrFull = room && (room.status !== 'OPEN' || Number(room.memberCount) >= Number(room.capacity));
+  const editable = host && room && ['OPEN', 'FULL'].includes(room.status) && new Date(room.startsAt) > new Date();
+  async function closeRoom() {
+    if (!await dialog.confirm({ title: 'Close this room?', message: room.bookingId ? 'The court reservation is released and everyone is removed from the game. Any paid shares are refunded by the venue.' : 'Players can no longer join, and the game is called off.', confirmLabel: 'Close room', cancelLabel: 'Keep room', tone: 'danger' })) return;
+    action(`/game-rooms/${roomId}/close`);
+  }
+  async function leaveRoom() {
+    if (!await dialog.confirm({ title: 'Leave this room?', message: 'Your seat opens up for someone else and you leave the room chat.', confirmLabel: 'Leave room', tone: 'danger' })) return;
+    action(`/game-rooms/${roomId}/members/me`, 'DELETE');
+  }
   return <Page title={room?.title || 'Room details'} subtitle="Membership, capacity, court reservations and invite rules come from the server." actions={<Button variant="secondary" onClick={() => Promise.all([roomData.load(), mineData.load()])}>Refresh</Button>}>
     {error && <div role="alert" className="form-message form-message-error">{error}</div>}{notice && <div role="status" className="form-message form-message-success">{notice}</div>}
     {roomData.loading ? <Card className="feature-card">Loading room…</Card> : roomData.error ? <Card className="feature-card"><h2>Private room invite</h2><p>This room may be private. Enter the invite code shared by its host to request access.</p><form className="inline-form" onSubmit={event => { event.preventDefault(); action(`/game-rooms/${roomId}/join`, 'POST', { inviteCode: inviteCode.trim() }); }}><label>Private invite code<input value={inviteCode} onChange={event => setInviteCode(event.target.value)} minLength="20" maxLength="100" required /></label><Button disabled={busy}>{busy ? 'Joining…' : 'Join with invite code'}</Button></form></Card> : room && <Card className="feature-card"><p>{room.sport?.name} · {label(room.visibility)} · {label(room.status)}</p><h2>{room.title}</h2><p>{room.locationLabel} · {dateTime(room.startsAt)} to {dateTime(room.endsAt)}</p><p>{room.memberCount}/{room.capacity} players · {money(room.perPlayerSharePaisa)} per player</p>{room.venue && <p>Venue: {room.venue.name} · {room.court?.name || 'No court reserved'}</p>}<p>Payment: {label(room.paymentMode)}</p>
-      {member ? <div className="button-row">{host ? <Button variant="secondary" disabled={busy} onClick={() => action(`/game-rooms/${roomId}/close`)}>Close room</Button> : <Button variant="secondary" disabled={busy} onClick={() => action(`/game-rooms/${roomId}/members/me`, 'DELETE')}>Leave room</Button>}<Button onClick={openChat} disabled={busy}>{busy ? 'Opening…' : 'Open room chat'}</Button></div> : room.visibility === 'PRIVATE' ? <form className="inline-form" onSubmit={event => { event.preventDefault(); action(`/game-rooms/${roomId}/join`, 'POST', { inviteCode: inviteCode.trim() }); }}><label>Private invite code<input value={inviteCode} onChange={event => setInviteCode(event.target.value)} minLength="20" maxLength="100" required /></label><Button disabled={busy || closedOrFull}>{busy ? 'Joining…' : 'Join with invite code'}</Button></form> : <Button disabled={busy || closedOrFull} onClick={() => action(`/game-rooms/${roomId}/join`)}>{busy ? 'Joining…' : closedOrFull ? 'Room full or closed' : 'Join room'}</Button>}
+      {member ? <div className="button-row">{editable && <Button variant="secondary" disabled={busy || editing} onClick={() => setEditing(true)}>Edit room</Button>}{host ? (['OPEN', 'FULL'].includes(room.status) && <Button variant="quiet" className="bk-danger" disabled={busy} onClick={closeRoom}>Close room</Button>) : <Button variant="secondary" disabled={busy} onClick={leaveRoom}>Leave room</Button>}<Button onClick={openChat} disabled={busy}>{busy ? 'Opening…' : 'Open room chat'}</Button></div> : room.visibility === 'PRIVATE' ? <form className="inline-form" onSubmit={event => { event.preventDefault(); action(`/game-rooms/${roomId}/join`, 'POST', { inviteCode: inviteCode.trim() }); }}><label>Private invite code<input value={inviteCode} onChange={event => setInviteCode(event.target.value)} minLength="20" maxLength="100" required /></label><Button disabled={busy || closedOrFull}>{busy ? 'Joining…' : 'Join with invite code'}</Button></form> : <Button disabled={busy || closedOrFull} onClick={() => action(`/game-rooms/${roomId}/join`)}>{busy ? 'Joining…' : closedOrFull ? 'Room full or closed' : 'Join room'}</Button>}
+      {editing && editable && <RoomEditor room={room} onCancel={() => setEditing(false)} onSaved={async result => { setEditing(false); setNotice(result.inviteCode ? `Room updated. It is now private: share this invite code: ${result.inviteCode}` : 'Room updated. Players in the room were notified.'); await Promise.all([roomData.load(), mineData.load()]); }} />}
       {room.visibility === 'PRIVATE' && host && <Button variant="secondary" disabled={busy} onClick={() => action(`/game-rooms/${roomId}/invite`)}>Generate or rotate invite code</Button>}
       {!!room.paymentShares?.length && <section className="room-payment-plan" aria-labelledby="room-payment-title"><div className="room-payment-heading"><div><p className="account-kicker">GROUP COSTS</p><h3 id="room-payment-title">Room share plan</h3></div><div><small>Venue total</small><strong>{money(room.totalCostPaisa)}</strong></div></div><p>Each seat has a server-calculated share. Court-hosted room shares are due at the venue.</p><div className="room-share-list">{room.paymentShares.map(share => { const player = room.members?.find(item => item.seatIndex === share.seatIndex); return <div className="room-share-row" key={share.id || share.seatIndex}><span><strong>{player?.name || (share.userId ? 'Joined player' : `Open seat ${share.seatIndex + 1}`)}</strong><small>{label(share.status)}</small></span><strong>{money(share.amountPaisa)}</strong></div>; })}</div></section>}
     </Card>}
-  </Page>;
-}
-
-export function ChatInboxPage() {
-  const { data, error, loading, load } = useData('/conversations', []); const conversations = Array.isArray(data) ? data : [];
-  return <Page title="Chats" subtitle="Persisted player, game-room and tournament conversations." actions={<Button variant="secondary" onClick={load}>Refresh</Button>}>
-    {loading ? <Card className="feature-card">Loading conversations…</Card> : error ? <Card className="feature-card"><div role="alert" className="form-message form-message-error">{error}</div><Button onClick={load}>Try again</Button></Card> : conversations.length ? <div className="feature-list">{conversations.map(item => {
-      const kind = String(item.kind || '').toUpperCase(); const group = kind === 'GAME_ROOM' || kind === 'TOURNAMENT';
-      const title = group ? item.title : item.members?.find(member => member.id !== item.playerUserId)?.name || item.playerName || item.title;
-      const preview = item.lastMessage ? `${item.lastMessage.senderName || 'Member'}: ${item.lastMessage.body}` : group ? `You are added to ${item.title} ${kind === 'GAME_ROOM' ? 'game room' : 'tournament chat'}` : 'Start a conversation';
-      return <Card className="feature-card booking-row" key={item.id}><div><p className="account-kicker">{group ? '♧ Group chat' : '◉ Direct chat'} · {item.venueName || label(kind)}</p><h2>{title}</h2><p>{preview}</p></div><div className="booking-row-side">{item.unreadCount > 0 && <span className="status-pill">{item.unreadCount} unread</span>}<Button as={Link} to={`/player/chat/${item.id}`} variant="secondary">Open chat</Button></div></Card>;
-    })}</div> : <Card className="feature-empty feature-card"><h2>No conversations yet</h2><p>Starting a venue conversation or joining a room or tournament adds a persisted chat.</p><Button as={Link} to="/player/venues" variant="secondary">Find a venue</Button></Card>}
   </Page>;
 }
 
@@ -214,7 +277,7 @@ export function TournamentsPage() {
     <div className="feature-filter-row"><label className="feature-filter">Sport<select value={sportId} onChange={event => setSportId(event.target.value)}><option value="">All sports</option>{rowsOf(sports.data, 'sports').map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label className="feature-filter">Status<select value={status} onChange={event => setStatus(event.target.value)}><option value="UPCOMING">Upcoming</option><option value="ACTIVE">Active</option><option value="COMPLETED">Completed</option><option value="CANCELLED">Cancelled</option><option value="">All</option></select></label></div>
     {loading ? <Card className="feature-card">Loading tournaments…</Card> : error ? <Card className="feature-card"><div role="alert" className="form-message form-message-error">{error}</div><Button onClick={load}>Try again</Button></Card> : rows.length ? <div className="feature-grid">{rows.map(item => {
       const count = Number(item.registeredTeams ?? item.participants?.length ?? 0); const remaining = Math.max(0, Number(item.maxTeams || 0) - count);
-      return <Card className="feature-card" key={item.id}><p className="account-kicker">{item.sport?.name || 'Tournament'} · {label(item.status)}</p><h2>{item.title}</h2><p>{item.venue?.name || 'Venue'} · {dateTime(item.startsAt)}</p><p>{count}/{item.maxTeams} teams · {remaining} spots left</p><p>Registration {item.registrationOpen ? 'open' : 'closed'} · {money(item.entryFeePerPlayerPaisa)} per player</p><Button as={Link} to={`/player/tournaments/${item.id}`} variant="secondary">View tournament</Button></Card>;
+      return <Card className="feature-card" key={item.id}><p className="account-kicker">{item.sport?.name ? <SportLabel sport={item.sport} /> : 'Tournament'} · {label(item.status)}</p><h2>{item.title}</h2><p className="icon-line"><Icon name="venue" size={15} />{item.venue?.name || 'Venue'} · {dateTime(item.startsAt)}</p><p className="icon-line"><Icon name="users" size={15} />{count}/{item.maxTeams} teams · {remaining} spots left</p><p>Registration {item.registrationOpen ? 'open' : 'closed'} · {money(item.entryFeePerPlayerPaisa)} per player</p><Button as={Link} to={`/player/tournaments/${item.id}`} variant="secondary">View tournament</Button></Card>;
     })}</div> : <Card className="feature-empty feature-card"><h2>No tournaments listed</h2><p>New competitions appear when vendors create them.</p></Card>}
   </Page>;
 }

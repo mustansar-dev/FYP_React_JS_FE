@@ -25,3 +25,39 @@ export async function uploadPaymentReceipt(paymentId, file) {
     });
   }
 }
+
+const AVATAR_SIZE = 320;
+
+/** Reads a picked image, centre-crops it to a square and returns a small JPEG for the profile photo API. */
+export async function prepareAvatar(file) {
+  if (!file) throw new Error('Choose a photo first.');
+  if (!String(file.type || '').startsWith('image/')) throw new Error('Choose an image file such as JPG, PNG or WebP.');
+  if (file.size > 15 * 1024 * 1024) throw new Error('Choose a photo smaller than 15 MB.');
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const image = await new Promise((resolve, reject) => {
+      const element = new Image();
+      element.onload = () => resolve(element);
+      element.onerror = () => reject(new Error('This photo could not be read. Try a JPG or PNG image.'));
+      element.src = objectUrl;
+    });
+    const side = Math.min(image.naturalWidth, image.naturalHeight);
+    if (!side) throw new Error('This photo has no visible pixels.');
+    const size = Math.min(AVATAR_SIZE, side);
+    const canvas = document.createElement('canvas');
+    canvas.width = size; canvas.height = size;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, size, size);
+    context.drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2, side, side, 0, 0, size, size);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+    return { mimeType: 'image/jpeg', data: dataUrl.slice(dataUrl.indexOf(',') + 1) };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+export async function uploadAvatar(file) {
+  const avatar = await prepareAvatar(file);
+  return apiRequest('/users/me/avatar', { method: 'PUT', body: avatar });
+}

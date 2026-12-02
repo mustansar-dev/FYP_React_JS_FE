@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { apiRequest, clearSession, restoreSession, setSession, setSessionExpiredHandler } from '../services/apiClient';
+import { apiRequest, clearSession, onAuthBroadcast, restoreSession, setSession, setSessionExpiredHandler } from '../services/apiClient';
 
 const AuthContext = createContext(null);
 
@@ -20,34 +20,34 @@ export function AuthProvider({ children }) {
     setSessionExpiredHandler(() => { if (active) setUser(null); });
     restoreSession()
       .then(session => { if (active) setUser(session?.user || null); })
-      .catch(error => {
-        if (error.status === 401) clearSession();
-        if (active) {
-          setUser(null);
-          if (error.status !== 401) setStorageNotice(`Your saved session could not be restored: ${error.message}`);
-        }
-      })
+      .catch(error => { if (active) { setUser(null); setStorageNotice(`Your session could not be restored: ${error.message}`); } })
       .finally(() => { if (active) setReady(true); });
-    return () => { active = false; setSessionExpiredHandler(null); };
+    // Signing in or out in one tab updates every other open tab.
+    const stop = onAuthBroadcast(message => {
+      if (!active) return;
+      if (message?.type === 'signed-out') { clearSession(); setUser(null); }
+      if (message?.type === 'signed-in') restoreSession().then(session => { if (active && session?.user) setUser(session.user); }).catch(() => {});
+    });
+    return () => { active = false; stop(); setSessionExpiredHandler(null); };
   }, []);
 
   const acceptSession = useCallback(data => {
     const role = roleName(data?.user?.role);
     if (!role) throw new Error('The server returned an account with an unsupported role.');
-    const notice = setSession(data);
-    setStorageNotice(notice || '');
+    setSession(data);
+    setStorageNotice('');
     setUser(data.user);
     return data.user;
   }, []);
 
-  const login = useCallback(async ({ identifier, password }) => {
-    const data = await apiRequest('/auth/login', { method: 'POST', body: { identifier, password }, auth: false });
+  const login = useCallback(async ({ identifier, password, remember = true }) => {
+    const data = await apiRequest('/auth/login', { method: 'POST', body: { identifier, password, remember }, auth: false });
     return acceptSession(data);
   }, [acceptSession]);
 
   const register = useCallback(async (role, body) => {
     const path = role === 'player' ? '/auth/register/player' : '/auth/register/vendor';
-    const data = await apiRequest(path, { method: 'POST', body, auth: false });
+    const data = await apiRequest(path, { method: 'POST', body: { remember: true, ...body }, auth: false });
     return acceptSession(data);
   }, [acceptSession]);
 
@@ -56,8 +56,8 @@ export function AuthProvider({ children }) {
   const logout = useCallback(async () => {
     let warning = '';
     try { await apiRequest('/auth/logout', { method: 'POST', body: {} }); }
-    catch (error) { warning = `Signed out on this tab, but the server could not confirm revocation: ${error.message}`; }
-    finally { clearSession(); setUser(null); setStorageNotice(''); }
+    catch (error) { warning = `Signed out here, but the server could not confirm it: ${error.message}`; }
+    finally { clearSession({ announce: true }); setUser(null); setStorageNotice(''); }
     return warning;
   }, []);
 

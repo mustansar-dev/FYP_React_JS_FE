@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import WorkspaceFrame from '../components/WorkspaceFrame';
+import Icon, { FacilityLabel, SportLabel, addOnIcon, facilityIcon, sportIcon } from '../components/Icon';
 import { Button, Card, Field } from '../components/ui';
 import { apiRequest } from '../services/apiClient';
 import { uploadPaymentReceipt } from '../services/uploads';
@@ -11,6 +12,20 @@ const money = value => `PKR ${Number(value || 0).toLocaleString()}`;
 const dateToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 const DEFAULT_MAP_CENTER = { label: 'Lahore', latitude: 31.5204, longitude: 74.3587 };
 const MAP_AREAS = [DEFAULT_MAP_CENTER, { label: 'Gulberg', latitude: 31.5112, longitude: 74.3431 }, { label: 'DHA', latitude: 31.4697, longitude: 74.4082 }, { label: 'Johar Town', latitude: 31.4691, longitude: 74.2728 }];
+/** Venue browsing works signed out too: guests see the same pages at /venues and are asked to log in to book. */
+function useDiscoveryMode() {
+  const { user, role } = useAuth();
+  const publicMode = role !== 'player';
+  return { publicMode, base: publicMode ? '' : '/player', frameRole: user ? role : 'public' };
+}
+
+const courtCount = count => `${count} ${count === 1 ? 'court' : 'courts'}`;
+
+function PublicCourtCard({ court, venueId }) {
+  return <Card className="court-card public-court-card"><div><h3>{court.name}</h3><p><SportLabel sport={court.sport} /> · {court.indoorOutdoor} · {court.openingTime}–{court.closingTime} · {money(court.hourlyPricePKR)}/hour</p><small>{(court.availableDays || []).join(', ')}</small></div>
+    <Button as={Link} to="/login" state={{ from: `/player/venues/${venueId}` }}><Icon name="login" size={18} />Log in to see times and book</Button></Card>;
+}
+
 function queryString(filters) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
@@ -99,7 +114,8 @@ function InteractiveVenueMap({ center, venues, selectedId, onSelect, onMove, zoo
 }
 
 export function VenueMapPage() {
-  const [searchParams] = useSearchParams(); const navigate = useNavigate();
+  const { base, frameRole } = useDiscoveryMode();
+  const [searchParams] = useSearchParams();
   const paramLat = Number(searchParams.get('lat')); const paramLng = Number(searchParams.get('lng'));
   const initialCenter = Number.isFinite(paramLat) && Math.abs(paramLat) <= 90 && Number.isFinite(paramLng) && Math.abs(paramLng) <= 180
     ? { label: searchParams.get('label') || 'Map center', latitude: paramLat, longitude: paramLng } : DEFAULT_MAP_CENTER;
@@ -130,9 +146,9 @@ export function VenueMapPage() {
     catch (requestError) { setPlaceError(requestError.message); }
     finally { setPlaceBusy(false); }
   }
-  return <WorkspaceFrame role="player"><section className="feature-page venue-map-page">
-    <div className="feature-heading"><div><p className="account-kicker">Explore nearby</p><h1>Venue map</h1><p className="account-subtitle">Search a place, move the map, or choose a nearby area to find venues around it.</p></div><Button as={Link} to="/player/venues" variant="secondary">Back to venue list</Button></div>
-    <div className="venue-map-tools"><form className="map-place-search" onSubmit={searchPlaces}><label className="feature-filter" htmlFor="map-place-query">Search for a place<input id="map-place-query" value={placeQuery} onChange={event => setPlaceQuery(event.target.value)} placeholder="Try Gulberg, DHA, or a city" /></label><Button disabled={placeBusy}>{placeBusy ? 'Searching…' : 'Search places'}</Button></form><Button type="button" variant="secondary" onClick={useDeviceLocation} disabled={locationBusy}>{locationBusy ? 'Finding location…' : 'Use my location'}</Button><label className="feature-filter map-radius-filter">Nearby radius<select value={radiusKm} onChange={event => setRadiusKm(event.target.value)}><option value="5">5 km</option><option value="10">10 km</option><option value="25">25 km</option><option value="50">50 km</option><option value="100">100 km</option></select></label></div>
+  return <WorkspaceFrame role={frameRole}><section className="feature-page venue-map-page">
+    <div className="feature-heading"><div><p className="account-kicker">Explore nearby</p><h1>Venue map</h1><p className="account-subtitle">Search a place, move the map, or choose a nearby area to find venues around it.</p></div><Button as={Link} to={`${base}/venues`} variant="secondary">Back to venue list</Button></div>
+    <div className="venue-map-tools"><form className="map-place-search" onSubmit={searchPlaces}><label className="feature-filter" htmlFor="map-place-query">Search for a place<input id="map-place-query" value={placeQuery} onChange={event => setPlaceQuery(event.target.value)} placeholder="Try Gulberg, DHA, or a city" /></label><Button disabled={placeBusy}>{placeBusy ? 'Searching…' : 'Search places'}</Button></form><Button type="button" variant="secondary" onClick={useDeviceLocation} disabled={locationBusy}><Icon name="mapPin" size={18} />{locationBusy ? 'Finding location…' : 'Use my location'}</Button><label className="feature-filter map-radius-filter">Nearby radius<select value={radiusKm} onChange={event => setRadiusKm(event.target.value)}><option value="5">5 km</option><option value="10">10 km</option><option value="25">25 km</option><option value="50">50 km</option><option value="100">100 km</option></select></label></div>
     {(placeError || error) && <div className="form-message form-message-error" role="alert">{placeError || error}</div>}
     {!!placeResults.length && <div className="map-place-results" aria-label="Place search results">{placeResults.map((place,index)=><button type="button" key={`${place.latitude}:${place.longitude}:${index}`} onClick={() => { setCenter({ label: place.label, latitude: Number(place.latitude), longitude: Number(place.longitude) }); setPlaceResults([]); }}>{place.label}<small>{Number(place.latitude).toFixed(4)}, {Number(place.longitude).toFixed(4)}</small></button>)}</div>}
     <div className="map-quick-areas"><span>Quick Lahore areas</span>{MAP_AREAS.map(area => <button type="button" key={area.label} className={center.label === area.label ? 'selected' : ''} onClick={() => { setCenter(area); setSelectedId(''); }}>{area.label}</button>)}</div>
@@ -144,6 +160,7 @@ export function VenueMapPage() {
 }
 
 export function PlayerDiscoveryPage() {
+  const { base, frameRole } = useDiscoveryMode();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialFilters = { ...blankFilters, sport: searchParams.get('sport') || '' };
   const [filters, setFilters] = useState(initialFilters);
@@ -215,13 +232,14 @@ export function PlayerDiscoveryPage() {
     finally { setLocationBusy(false); }
   }
 
-  return <WorkspaceFrame role="player"><section className="discovery-page">
-    <header className="discovery-heading"><div><p className="account-kicker">Player discovery</p><h1>Find a place to play</h1><p className="account-subtitle">Search published venues and compare their facilities, courts and prices. Nearby venues are ordered by server-calculated distance.</p></div><Button as={Link} to={location ? `/player/map?lat=${encodeURIComponent(location.latitude)}&lng=${encodeURIComponent(location.longitude)}&label=${encodeURIComponent(location.label)}&radiusKm=${radiusKm}` : '/player/map'} variant="secondary">Open venue map</Button></header>
+  return <WorkspaceFrame role={frameRole}><section className="discovery-page">
+    <header className="discovery-heading"><div><p className="account-kicker">Player discovery</p><h1>Find a place to play</h1><p className="account-subtitle">Search published venues and compare their facilities, courts and prices. Nearby venues are ordered by server-calculated distance.</p></div><Button as={Link} to={location ? `${base}/map?lat=${encodeURIComponent(location.latitude)}&lng=${encodeURIComponent(location.longitude)}&label=${encodeURIComponent(location.label)}&radiusKm=${radiusKm}` : `${base}/map`} variant="secondary"><Icon name="map" size={18} />Open venue map</Button></header>
     <div className="discovery-layout">
       <Card as="form" className="filter-panel discovery-search-panel" onSubmit={submit}>
         <div className="filter-title"><div><span className="search-panel-kicker">Find your next game</span><h2>Where do you want to play?</h2></div><button type="button" className="text-button" onClick={reset}>Clear all</button></div>
-        <div className="discovery-query-grid"><Field id="venue-search" label="Venue or area" placeholder="Search by venue name or area" value={draft.q} onChange={e => change('q', e.target.value)} /><Field id="venue-city" label="City" placeholder="e.g. Lahore" value={draft.city} onChange={e => change('city', e.target.value)} /><Button type="submit" disabled={loading}>{loading ? 'Searching…' : 'Find venues'}</Button></div>
-        <div className="discovery-location-row"><div className="nearby-controls"><Button type="button" variant="secondary" onClick={useDeviceLocation} disabled={locationBusy}>{locationBusy ? 'Finding location…' : 'Use my location'}</Button><Button type="button" variant="quiet" onClick={useSearchArea} disabled={locationBusy}>Search this area</Button></div><label className="discovery-field" htmlFor="nearby-radius">Within<select id="nearby-radius" value={radiusKm} onChange={event => setRadiusKm(event.target.value)}><option value="5">5 km</option><option value="10">10 km</option><option value="25">25 km</option><option value="50">50 km</option><option value="100">100 km</option></select></label>{location && <div className="nearby-location"><span>Showing venues near</span><strong>{location.label}</strong><button type="button" className="text-button" onClick={() => setLocation(null)}>Clear location</button></div>}</div>
+        <div className="discovery-query-grid"><Field id="venue-search" label="Venue or area" placeholder="Search by venue name or area" value={draft.q} onChange={e => change('q', e.target.value)} /><Field id="venue-city" label="City" placeholder="e.g. Lahore" value={draft.city} onChange={e => change('city', e.target.value)} /><Button type="submit" disabled={loading}><Icon name="search" size={18} />{loading ? 'Searching…' : 'Find venues'}</Button></div>
+        {sports.length > 0 && <div className="sport-chip-row" role="group" aria-label="Filter by sport"><button type="button" className={`sport-chip${!filters.sport ? ' active' : ''}`} aria-pressed={!filters.sport} onClick={() => { setDraft(current => ({ ...current, sport: '' })); setFilters(current => ({ ...current, ...draft, sport: '' })); }}><Icon name="ball" size={18} />All sports</button>{sports.map(item => <button type="button" key={item.id} className={`sport-chip${filters.sport === item.code ? ' active' : ''}`} aria-pressed={filters.sport === item.code} onClick={() => { setDraft(current => ({ ...current, sport: item.code })); setFilters(current => ({ ...current, ...draft, sport: item.code })); }}><SportLabel sport={item} size={18} /></button>)}</div>}
+        <div className="discovery-location-row"><div className="nearby-controls"><Button type="button" variant="secondary" onClick={useDeviceLocation} disabled={locationBusy}><Icon name="mapPin" size={18} />{locationBusy ? 'Finding location…' : 'Use my location'}</Button><Button type="button" variant="quiet" onClick={useSearchArea} disabled={locationBusy}><Icon name="map" size={18} />Search this area</Button></div><label className="discovery-field" htmlFor="nearby-radius">Within<select id="nearby-radius" value={radiusKm} onChange={event => setRadiusKm(event.target.value)}><option value="5">5 km</option><option value="10">10 km</option><option value="25">25 km</option><option value="50">50 km</option><option value="100">100 km</option></select></label>{location && <div className="nearby-location"><span>Showing venues near</span><strong>{location.label}</strong><button type="button" className="text-button" onClick={() => setLocation(null)}>Clear location</button></div>}</div>
         {locationError && <div className="form-message form-message-error" role="alert">{locationError}</div>}
         <details className="discovery-advanced"><summary><span>More filters</span>{activeAdvancedCount > 0 && <span className="filter-count">{activeAdvancedCount} selected</span>}<span className="advanced-chevron" aria-hidden="true">⌄</span></summary>
           <div className="discovery-advanced-grid"><label className="discovery-field" htmlFor="venue-sport">Sport<select id="venue-sport" value={draft.sport} onChange={e => change('sport', e.target.value)}><option value="">All sports</option>{sports.map(item => <option key={item.id} value={item.code}>{item.name}</option>)}</select></label>
@@ -229,12 +247,12 @@ export function PlayerDiscoveryPage() {
           <div className="filter-two"><Field id="min-price" label="Min PKR / hour" type="number" min="0" value={draft.minPricePKR} onChange={e => change('minPricePKR', e.target.value)} /><Field id="max-price" label="Max PKR / hour" type="number" min="0" value={draft.maxPricePKR} onChange={e => change('maxPricePKR', e.target.value)} /></div>
           <Field id="min-rating" label="Minimum rating" type="number" min="0" max="5" step="0.1" value={draft.minRating} onChange={e => change('minRating', e.target.value)} />
           <label className="discovery-field" htmlFor="venue-sort">Sort by<select id="venue-sort" value={location ? 'distance' : draft.sort} disabled={Boolean(location)} onChange={e => change('sort', e.target.value)}>{location ? <option value="distance">Nearest first</option> : <><option value="rating">Top rated</option><option value="price">Lowest price</option><option value="name">Venue name</option><option value="newest">Recently added</option></>}</select></label>
-          <fieldset className="amenity-filters"><legend>Facilities <small>Choose any that matter</small></legend>{amenities.length ? amenities.map(item => <label key={item.id}><input type="checkbox" checked={draft.amenities.includes(item.name)} onChange={e => change('amenities', e.target.checked ? [...draft.amenities, item.name] : draft.amenities.filter(name => name !== item.name))} />{item.name}</label>) : <span className="field-hint">Facility filters are loading.</span>}</fieldset>
+          <fieldset className="amenity-filters"><legend>Facilities <small>Choose any that matter</small></legend>{amenities.length ? amenities.map(item => <label key={item.id}><input type="checkbox" checked={draft.amenities.includes(item.name)} onChange={e => change('amenities', e.target.checked ? [...draft.amenities, item.name] : draft.amenities.filter(name => name !== item.name))} /><FacilityLabel name={item.name} /></label>) : <span className="field-hint">Facility filters are loading.</span>}</fieldset>
           <div className="discovery-advanced-actions"><Button type="submit" disabled={loading}>{loading ? 'Updating…' : 'Apply filters'}</Button><span>Filters are combined with your venue and city search.</span></div></div>
         </details>
       </Card>
       <section className="venue-results" aria-labelledby="results-heading"><div className="results-heading"><h2 id="results-heading">{location ? 'Nearby venues' : 'Venues'}</h2><span>{loading ? 'Loading…' : `${venues.length} found`}</span></div>
-        {location && <Card className="nearby-map-card"><div><p className="account-kicker">Search center</p><h3>{location.label}</h3><p>Results are distance-ordered within {radiusKm} km.</p><Button as={Link} to={`/player/map?lat=${encodeURIComponent(location.latitude)}&lng=${encodeURIComponent(location.longitude)}&label=${encodeURIComponent(location.label)}&radiusKm=${radiusKm}`} variant="secondary">Explore this area on the map</Button></div><MapTilePreview latitude={Number(location.latitude)} longitude={Number(location.longitude)} markerLabel="Nearby search center" /></Card>}
+        {location && <Card className="nearby-map-card"><div><p className="account-kicker">Search center</p><h3>{location.label}</h3><p>Results are distance-ordered within {radiusKm} km.</p><Button as={Link} to={`${base}/map?lat=${encodeURIComponent(location.latitude)}&lng=${encodeURIComponent(location.longitude)}&label=${encodeURIComponent(location.label)}&radiusKm=${radiusKm}`} variant="secondary"><Icon name="map" size={18} />Explore this area on the map</Button></div><MapTilePreview latitude={Number(location.latitude)} longitude={Number(location.longitude)} markerLabel="Nearby search center" /></Card>}
         {error && <ErrorNotice message={error} retry={search} />}
         {loading && <p className="loading-inline" aria-live="polite">Loading venues…</p>}
         {!loading && !error && venues.length === 0 && <Card className="empty-card"><h3>No venues match those filters</h3><p>Try a different search or clear some filters.</p><Button variant="secondary" onClick={reset}>Clear filters</Button></Card>}
@@ -245,17 +263,19 @@ export function PlayerDiscoveryPage() {
 }
 
 function VenueCard({ venue }) {
+  const { base } = useDiscoveryMode();
   const photo = venue.media?.find(item => item.kind === 'PHOTO' && item.url)?.url;
   const prices = (venue.grounds || []).filter(item => item.isActive).map(item => Number(item.hourlyPricePKR));
-  return <Card className="venue-card"><Link to={`/player/venues/${venue.id}`} className="venue-card-link">
-    {photo ? <img className="venue-card-image" src={photo} alt={`${venue.name} venue`} /> : <div className="venue-card-image venue-card-placeholder" aria-label="No venue photo">PLAYSPOT</div>}
+  return <Card className="venue-card"><Link to={`${base}/venues/${venue.id}`} className="venue-card-link">
+    {photo ? <img className="venue-card-image" src={photo} alt={`${venue.name} venue`} /> : <div className="venue-card-image venue-card-placeholder" aria-label="No venue photo"><Icon name={sportIcon(venue.sports?.[0])} size={58} strokeWidth={1.3} /></div>}
     <div className="venue-card-copy"><div className="venue-card-title"><h3>{venue.name}</h3><Rating average={venue.ratingAverage} count={venue.ratingCount} /></div>
-      <p className="venue-place">{venue.city} · {venue.address}</p><p className="venue-sports">{venue.sports?.join(' · ') || 'Sports venue'}</p>{Number.isFinite(Number(venue.distanceKm)) && <p className="venue-distance">{Number(venue.distanceKm).toFixed(1)} km away</p>}
-      <div className="venue-card-bottom"><span>{prices.length ? `From ${money(Math.min(...prices))} / hr` : 'Ask venue for pricing'}</span><span>{venue.grounds?.filter(ground => ground.isActive).length || 0} courts</span></div>
+      <p className="venue-place"><Icon name="mapPin" size={15} />{venue.city} · {venue.address}</p><p className="venue-sports">{venue.sports?.length ? venue.sports.map(sport => <SportLabel key={sport} sport={sport} />) : 'Sports venue'}</p>{Number.isFinite(Number(venue.distanceKm)) && <p className="venue-distance"><Icon name="compass" size={15} />{Number(venue.distanceKm).toFixed(1)} km away</p>}
+      <div className="venue-card-bottom"><span><Icon name="cash" size={15} />{prices.length ? `From ${money(Math.min(...prices))} / hr` : 'Ask venue for pricing'}</span><span><Icon name="court" size={15} />{courtCount(venue.grounds?.filter(ground => ground.isActive).length || 0)}</span></div>
     </div></Link></Card>;
 }
 
 export function VenueDetailPage() {
+  const { publicMode, base, frameRole } = useDiscoveryMode();
   const { venueId } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -269,6 +289,7 @@ export function VenueDetailPage() {
   const [chatBusy, setChatBusy] = useState(false);
   const [chatError, setChatError] = useState('');
   const loadCompletedBookings = useCallback(async () => {
+    if (publicMode) { setBookingLoading(false); setCompletedBookings([]); return; }
     setBookingLoading(true);
     try {
       const data = await apiRequest('/bookings/me?status=COMPLETED&limit=50');
@@ -277,7 +298,7 @@ export function VenueDetailPage() {
       setBookingLoadError('');
     } catch (requestError) { setCompletedBookings([]); setBookingLoadError(requestError.message); }
     finally { setBookingLoading(false); }
-  }, [venueId, user?.id]);
+  }, [venueId, user?.id, publicMode]);
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try {
@@ -301,8 +322,8 @@ export function VenueDetailPage() {
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [loadCompletedBookings]);
-  if (loading) return <WorkspaceFrame role="player"><p className="loading-inline">Loading venue…</p></WorkspaceFrame>;
-  if (error || !venue) return <WorkspaceFrame role="player"><section className="discovery-page"><ErrorNotice message={error || 'Venue not found.'} retry={load} /><Button as={Link} to="/player/venues" variant="secondary">Back to venues</Button></section></WorkspaceFrame>;
+  if (loading) return <WorkspaceFrame role={frameRole}><p className="loading-inline">Loading venue…</p></WorkspaceFrame>;
+  if (error || !venue) return <WorkspaceFrame role={frameRole}><section className="discovery-page"><ErrorNotice message={error || 'Venue not found.'} retry={load} /><Button as={Link} to={`${base}/venues`} variant="secondary">Back to venues</Button></section></WorkspaceFrame>;
   const photos = (venue.media || []).filter(item => item.kind === 'PHOTO' && item.url);
   const activeCourts = (venue.grounds || []).filter(court => court.isActive);
   async function chatWithVendor() {
@@ -315,16 +336,16 @@ export function VenueDetailPage() {
     } catch (requestError) { setChatError(requestError.message); }
     finally { setChatBusy(false); }
   }
-  return <WorkspaceFrame role="player"><section className="discovery-page venue-detail">
-    <Link className="back-link" to="/player/venues">← All venues</Link>
-    <header className="detail-heading"><div><p className="account-kicker">{venue.city} · {venue.sports?.join(' / ')}</p><h1>{venue.name}</h1><p className="account-subtitle">{venue.address}{venue.locationNote ? ` · ${venue.locationNote}` : ''}</p><Rating average={venue.ratingAverage} count={venue.ratingCount} /></div><div className="venue-detail-actions"><Button type="button" onClick={chatWithVendor} disabled={chatBusy}>{chatBusy ? 'Opening chat…' : 'Chat with venue'}</Button><Button as="a" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${venue.name} ${venue.address} ${venue.city}`)}`} target="_blank" rel="noreferrer" variant="secondary">Open location</Button></div></header>
+  return <WorkspaceFrame role={frameRole}><section className="discovery-page venue-detail">
+    <Link className="back-link" to={`${base}/venues`}>← All venues</Link>
+    <header className="detail-heading"><div><p className="account-kicker">{venue.city} · {venue.sports?.join(' / ')}</p><h1>{venue.name}</h1><p className="account-subtitle icon-line"><Icon name="mapPin" size={17} />{venue.address}{venue.locationNote ? ` · ${venue.locationNote}` : ''}</p><Rating average={venue.ratingAverage} count={venue.ratingCount} /></div><div className="venue-detail-actions">{publicMode ? <Button as={Link} to="/login" state={{ from: `/player/venues/${venue.id}` }}><Icon name="login" size={18} />Log in to book or chat</Button> : <Button type="button" onClick={chatWithVendor} disabled={chatBusy}><Icon name="chat" size={18} />{chatBusy ? 'Opening chat…' : 'Chat with venue'}</Button>}<Button as="a" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${venue.name} ${venue.address} ${venue.city}`)}`} target="_blank" rel="noreferrer" variant="secondary"><Icon name="mapPin" size={18} />Open location</Button></div></header>
     {chatError && <div role="alert" className="form-message form-message-error">{chatError}</div>}
     <div className="detail-photo-grid">{photos.length ? photos.slice(0, 4).map(photo => <img key={photo.id} src={photo.url} alt={`${venue.name} photo`} />) : <div className="detail-no-photo">Venue photos have not been added.</div>}</div>
     <div className="detail-columns"><div className="detail-main">
-      <Card className="detail-section"><h2>About this venue</h2><p>{venue.description || 'No venue description has been provided.'}</p><div className="detail-tags">{venue.facilities?.map(facility => <span key={facility}>{facility}</span>)}{venue.parkingAvailable && <span>Parking available{venue.parkingSpaces ? ` · ${venue.parkingSpaces} spaces` : ''}</span>}</div></Card>
-      <section className="detail-section courts-section"><div className="section-heading"><div><p className="account-kicker">Choose a court to book</p><h2>Courts &amp; availability</h2></div></div>{activeCourts.length ? activeCourts.map(court => <CourtBooking key={court.id} court={court} venueId={venue.id} equipment={venue.equipment || []} />) : <Card className="empty-card"><p>No active courts are listed at this venue.</p></Card>}</section>
-      <ReviewsSection venueId={venue.id} reviews={reviews} completedBookings={completedBookings} bookingLoading={bookingLoading} bookingLoadError={bookingLoadError} refreshBookings={loadCompletedBookings} onReviewAdded={load} />
-    </div><aside className="detail-aside"><Card className="detail-section"><h2>Venue details</h2><p><strong>Location</strong><br />{venue.address}, {venue.city}</p><p><strong>Typical court hours</strong><br />See each court for its schedule</p>{Number.isFinite(Number(venue.latitude)) && Number.isFinite(Number(venue.longitude)) ? <MapTilePreview latitude={Number(venue.latitude)} longitude={Number(venue.longitude)} /> : <p className="map-note">The venue has not added map coordinates yet.</p>}</Card><Card className="detail-section"><h2>Equipment</h2>{venue.equipment?.length ? <ul className="equipment-list">{venue.equipment.map(item => <li key={item.id}><span>{item.name}{item.sport ? ` · ${item.sport}` : ''}</span><span>{item.priceMode === 'rental' ? `${money(item.unitPricePKR)} / item` : `${money(item.unitPricePKR)} · sale`}</span></li>)}</ul> : <p>No equipment is currently listed.</p>}</Card></aside></div>
+      <Card className="detail-section"><h2>About this venue</h2><p>{venue.description || 'No venue description has been provided.'}</p>{venue.sports?.length > 0 && <div className="detail-tags detail-sports">{venue.sports.map(sport => <span key={sport}><Icon name={sportIcon(sport)} size={17} />{sport}</span>)}</div>}<div className="detail-tags">{venue.facilities?.map(facility => <span key={facility}><Icon name={facilityIcon(facility)} size={17} />{facility}</span>)}{venue.parkingAvailable && <span><Icon name="parking" size={17} />Parking available{venue.parkingSpaces ? ` · ${venue.parkingSpaces} spaces` : ''}</span>}</div></Card>
+      <section className="detail-section courts-section"><div className="section-heading"><div><p className="account-kicker">Choose a court to book</p><h2>Courts &amp; availability</h2></div></div>{activeCourts.length ? activeCourts.map(court => publicMode ? <PublicCourtCard key={court.id} court={court} venueId={venue.id} /> : <CourtBooking key={court.id} court={court} venueId={venue.id} equipment={venue.equipment || []} />) : <Card className="empty-card"><p>No active courts are listed at this venue.</p></Card>}</section>
+      <ReviewsSection publicMode={publicMode} venueId={venue.id} reviews={reviews} completedBookings={completedBookings} bookingLoading={bookingLoading} bookingLoadError={bookingLoadError} refreshBookings={loadCompletedBookings} onReviewAdded={load} />
+    </div><aside className="detail-aside"><Card className="detail-section"><h2>Venue details</h2><p><strong>Location</strong><br />{venue.address}, {venue.city}</p><p><strong>Typical court hours</strong><br />See each court for its schedule</p>{Number.isFinite(Number(venue.latitude)) && Number.isFinite(Number(venue.longitude)) ? <MapTilePreview latitude={Number(venue.latitude)} longitude={Number(venue.longitude)} /> : <p className="map-note">The venue has not added map coordinates yet.</p>}</Card><Card className="detail-section"><h2>Equipment</h2>{venue.equipment?.length ? <ul className="equipment-list">{venue.equipment.map(item => <li key={item.id}><span className="equipment-name"><span className="addon-icon" aria-hidden="true"><Icon name={addOnIcon(item.name, item.sport)} size={18} /></span>{item.name}{item.sport ? ` · ${item.sport}` : ''}</span><span>{item.priceMode === 'rental' ? `${money(item.unitPricePKR)} / item` : `${money(item.unitPricePKR)} · sale`}</span></li>)}</ul> : <p>No equipment is currently listed.</p>}</Card></aside></div>
   </section></WorkspaceFrame>;
 }
 
@@ -403,14 +424,14 @@ function CourtBooking({ court, venueId, equipment }) {
     catch (requestError) { setError(requestError.message); }
     finally { setReceiptBusy(false); }
   }
-  return <Card className="court-booking"><div className="court-title"><div><h3>{court.name}</h3><p>{court.sport} · {court.indoorOutdoor} · {court.surface} · {court.conditionRating}/5 condition</p></div><strong>{money(court.hourlyPricePKR)}<small> / hour</small></strong></div>
-    <div className="court-meta"><span>{court.openingTime}–{court.closingTime}</span><span>{court.slotDurationMinutes} min slots</span><span>{court.availableDays?.join(', ')}</span></div>
+  return <Card className="court-booking"><div className="court-title"><div><h3>{court.name}</h3><p><SportLabel sport={court.sport} /> · {court.indoorOutdoor} · {court.surface} · {court.conditionRating}/5 condition</p></div><strong>{money(court.hourlyPricePKR)}<small> / hour</small></strong></div>
+    <div className="court-meta"><span><Icon name="clock" size={15} />{court.openingTime}–{court.closingTime}</span><span><Icon name="calendar" size={15} />{court.slotDurationMinutes} min slots</span><span><Icon name="calendarCheck" size={15} />{court.availableDays?.join(', ')}</span></div>
     <div className="booking-controls"><Field id={`date-${court.id}`} label="Date" type="date" min={dateToday()} value={date} onChange={e => { bookingIdempotencyKey.current = ''; setDate(e.target.value); }} /><Button variant="secondary" type="button" disabled={loading} onClick={loadAvailability}>{loading ? 'Checking…' : 'Check availability'}</Button></div>
     {error && <ErrorNotice message={error} retry={loadAvailability} />}{availability && <><p className="slot-caption">{availability.isOpen ? `Available times for ${date} · venue time ${availability.timeZone}` : 'This court is closed on the selected day.'}</p>{availability.isOpen && <div className="slot-list">{availability.slots?.map(item => <button type="button" key={item.startTime} disabled={!item.available} aria-pressed={slot === item.startTime} className={`slot-option${slot === item.startTime ? ' selected' : ''}${!item.available ? ' unavailable' : ''}`} title={item.reason || item.status} onClick={() => { bookingIdempotencyKey.current = ''; setSlot(item.startTime); setBookingStep('addons'); }}>{item.startTime}–{item.endTime}{!item.available && <small> · Unavailable</small>}</button>)}</div>}{availability.isOpen && availability.slots?.length === 0 && <p>No future slots for this date.</p>}</>}
     {slot && selected && !reservedBooking && <form className={`booking-form booking-step-${bookingStep}`} onSubmit={submitBooking}>
       <div className="booking-step-heading"><span className="booking-step-mark">{bookingStep === 'addons' ? '1' : '2'}</span><div><span className="account-kicker">{bookingStep === 'addons' ? 'Step 1 of 2' : 'Step 2 of 2'}</span><h4>{bookingStep === 'addons' ? 'Add equipment' : 'Review your booking'}</h4><p>{date} · {selected.startTime}–{selected.endTime} · {court.name}</p></div></div>
       {bookingStep === 'addons' ? <>
-        {rentable.length > 0 ? <div className="addon-list"><div className="addon-list-heading"><div><strong>Equipment rental</strong><small>Add any extras for your session. You can leave everything at zero.</small></div><span>{rentable.length} available</span></div>{rentable.map(item => <label key={item.id}><span><strong>{item.name}</strong><small>{money(item.unitPricePKR)} each · {item.quantityAvailable} available</small></span><input type="number" min="0" max={Math.min(100, item.quantityAvailable)} value={addOns[item.id] || 0} onChange={e => { bookingIdempotencyKey.current = ''; setAddOns(current => ({ ...current, [item.id]: e.target.value })); }} aria-label={`${item.name} quantity`} /></label>)}</div> : <div className="addon-empty"><strong>No equipment rentals available</strong><span>You can continue to review your court booking.</span></div>}
+        {rentable.length > 0 ? <div className="addon-list"><div className="addon-list-heading"><div><strong>Equipment rental</strong><small>Add any extras for your session. You can leave everything at zero.</small></div><span>{rentable.length} available</span></div>{rentable.map(item => <label key={item.id}><span className="addon-icon" aria-hidden="true"><Icon name={addOnIcon(item.name, item.sport || court.sport)} size={20} /></span><span><strong>{item.name}</strong><small>{money(item.unitPricePKR)} each · {item.quantityAvailable} available</small></span><input type="number" min="0" max={Math.min(100, item.quantityAvailable)} value={addOns[item.id] || 0} onChange={e => { bookingIdempotencyKey.current = ''; setAddOns(current => ({ ...current, [item.id]: e.target.value })); }} aria-label={`${item.name} quantity`} /></label>)}</div> : <div className="addon-empty"><strong>No equipment rentals available</strong><span>You can continue to review your court booking.</span></div>}
         <div className="booking-step-total"><span>Extras subtotal</span><strong>{money(addOnsTotal)}</strong></div>
         <div className="booking-step-actions"><span>Selected slot: {selected.startTime}–{selected.endTime}</span><Button type="button" onClick={() => setBookingStep('checkout')}>Continue to checkout</Button></div>
       </> : <>
@@ -426,7 +447,7 @@ function CourtBooking({ court, venueId, equipment }) {
   </Card>;
 }
 
-function ReviewsSection({ venueId, reviews, completedBookings, bookingLoading, bookingLoadError, refreshBookings, onReviewAdded }) {
+function ReviewsSection({ publicMode, venueId, reviews, completedBookings, bookingLoading, bookingLoadError, refreshBookings, onReviewAdded }) {
   const [bookingId, setBookingId] = useState('');
   const [stars, setStars] = useState('5');
   const [comment, setComment] = useState('');
@@ -444,8 +465,8 @@ function ReviewsSection({ venueId, reviews, completedBookings, bookingLoading, b
   }
   const reviewedBookingIds = new Set((reviews?.items || []).map(item => item.bookingId).filter(Boolean));
   const reviewableBookings = completedBookings.filter(item => !reviewedBookingIds.has(item.id));
-  return <section className="detail-section reviews-section"><div className="section-heading"><div><p className="account-kicker">Player feedback</p><h2>Reviews <Rating average={reviews?.ratingAverage} count={reviews?.ratingCount} /></h2></div><Button type="button" variant="secondary" onClick={() => setReviewOpen(open => !open)}>{reviewOpen ? 'Close review form' : 'Write a review'}</Button></div>
-    {reviews?.items?.length ? <div className="review-list">{reviews.items.map(review => <Card className="review-card" key={review.id}><div className="review-heading"><strong>{review.playerName}</strong><span>{'★'.repeat(review.stars)}{'☆'.repeat(5 - review.stars)}</span><time dateTime={review.createdAt}>{new Date(review.createdAt).toLocaleDateString()}</time></div><p>{review.comment}</p></Card>)}</div> : <p>{reviews ? 'No reviews yet. Completed PlaySpot bookings can leave the first one.' : 'Reviews could not be loaded.'}</p>}
+  return <section className="detail-section reviews-section"><div className="section-heading"><div><p className="account-kicker">Player feedback</p><h2>Reviews <Rating average={reviews?.ratingAverage} count={reviews?.ratingCount} /></h2></div>{!publicMode && <Button type="button" variant="secondary" onClick={() => setReviewOpen(open => !open)}>{reviewOpen ? 'Close review form' : 'Write a review'}</Button>}</div>
+    {reviews?.items?.length ? <div className="review-list">{reviews.items.map(review => <Card className="review-card" key={review.id}><div className="review-heading"><strong>{review.playerName}</strong><span>{'★'.repeat(review.stars)}{'☆'.repeat(5 - review.stars)}</span><time dateTime={review.createdAt}>{new Date(review.createdAt).toLocaleDateString()}</time></div><p>{review.comment}</p>{review.vendorReply && <div className="review-reply"><strong>Reply from the venue</strong>{review.vendorRepliedAt && <time dateTime={review.vendorRepliedAt}>{new Date(review.vendorRepliedAt).toLocaleDateString()}</time>}<p>{review.vendorReply}</p></div>}</Card>)}</div> : <p>{reviews ? 'No reviews yet. Completed PlaySpot bookings can leave the first one.' : 'Reviews could not be loaded.'}</p>}
     {reviewOpen && <Card className="review-form-card"><div className="review-form-heading"><div><h3>Write a review</h3><p>Choose a completed booking at this venue. Reviews must be at least 8 characters.</p></div><Button type="button" variant="quiet" disabled={bookingLoading} onClick={refreshBookings}>{bookingLoading ? 'Checking…' : 'Refresh visits'}</Button></div>{bookingLoadError ? <><ErrorNotice message={`Could not check your completed bookings: ${bookingLoadError}`} /><Button type="button" variant="secondary" disabled={bookingLoading} onClick={refreshBookings}>Retry completed bookings</Button></> : bookingLoading ? <p className="field-hint">Checking completed bookings…</p> : reviewableBookings.length ? <form className="review-form" onSubmit={submit}><label className="discovery-field" htmlFor={`review-booking-${venueId}`}>Completed booking<select id={`review-booking-${venueId}`} required value={bookingId} onChange={e => setBookingId(e.target.value)}><option value="">Select a booking</option>{reviewableBookings.map(item => <option key={item.id} value={item.id}>{item.date || (item.startsAt ? new Date(item.startsAt).toLocaleDateString() : 'Completed visit')} · {item.groundName || item.courtName || item.court?.name || 'Court'} · {item.id.slice(0, 8)}</option>)}</select></label><label className="discovery-field" htmlFor={`review-stars-${venueId}`}>Rating<select id={`review-stars-${venueId}`} value={stars} onChange={e => setStars(e.target.value)}>{[5, 4, 3, 2, 1].map(value => <option key={value} value={value}>{value} stars</option>)}</select></label><label className="discovery-field" htmlFor={`review-comment-${venueId}`}>Your review<textarea id={`review-comment-${venueId}`} minLength={8} maxLength={2000} rows={4} value={comment} onChange={e => setComment(e.target.value)} required /></label><Button type="submit" disabled={busy || comment.trim().length < 8 || !bookingId}>{busy ? 'Submitting…' : 'Submit review'}</Button></form> : completedBookings.length ? <p className="field-hint">You’ve already reviewed every completed booking at this venue.</p> : <div className="review-eligibility"><p className="field-hint">A completed booking at this venue is required before a review can be submitted.</p><div className="button-row"><Button as={Link} to="/player/bookings" variant="secondary">View my bookings</Button><Button type="button" variant="quiet" disabled={bookingLoading} onClick={refreshBookings}>Check again</Button></div></div>}{error && <ErrorNotice message={error} />}{success && <div role="status" className="form-message form-message-success">{success}</div>}</Card>}
   </section>;
 }
