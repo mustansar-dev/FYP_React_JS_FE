@@ -29,6 +29,71 @@
     max-width: 100%;
   }
 
+  /* The public rail remains visible on login/register routes. A bare 1fr
+     track has an automatic min-content width, so its horizontal nav can force
+     the whole app wider than the phone viewport. */
+  .workspace-layout {
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-rail,
+  .workspace-body,
+  .workspace-main {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .workspace-rail,
+  .rail-nav {
+    max-width: 100%;
+  }
+
+  .rail-nav {
+    min-width: 0;
+  }
+
+  .workspace-layout-public .workspace-rail .rail-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible;
+    padding-bottom: 0;
+  }
+
+  .workspace-layout-public .workspace-rail .rail-link {
+    min-width: 0;
+    justify-content: flex-start;
+    white-space: normal;
+  }
+
+  .workspace-main > *,
+  .workspace-main :where(section, article, aside, header, form, fieldset, .card, .vendor-panel, .feature-card) {
+    min-width: 0;
+  }
+
+  .workspace-main > * {
+    max-width: 100%;
+  }
+
+  .workspace-main :where(.account-content, .player-home, .venue-map-page, .profile-content, .settings-content) {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .workspace-main :where(.vendor-card-grid, .vendor-columns, .vendor-shortcuts, .vendor-payment-methods, .analytics-chart-grid, .feature-grid, .feature-columns, .workspace-cards, .player-home-bottom-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-main :where(.vendor-metrics) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-main :where(button, .button) {
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.3;
+  }
+
   .workspace-main {
     padding-right: max(14px, env(safe-area-inset-right));
     padding-left: max(14px, env(safe-area-inset-left));
@@ -39,7 +104,7 @@
     max-width: 100%;
   }
 
-  .workspace-main :where(p, h1, h2, h3, td, th, label, a, span) {
+  .workspace-main :where(code, .wa-attachment-file strong, .wa-pending-file strong) {
     overflow-wrap: anywhere;
   }
 
@@ -50,6 +115,10 @@
   .workspace-topbar {
     padding-right: max(14px, env(safe-area-inset-right));
     padding-left: max(14px, env(safe-area-inset-left));
+  }
+
+  .workspace-layout-public .topbar-account > span {
+    display: none;
   }
 
   .workspace-mobile-dock {
@@ -112,10 +181,6 @@
 
   .vendor-status-banner strong {
     white-space: normal;
-  }
-
-  .vendor-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .vendor-metrics > .card {
@@ -204,6 +269,77 @@
   .wa-pending-file {
     max-width: 100%;
   }
+
+  /* Discovery filters were designed around a 3-column desktop search row. */
+  .workspace-main .discovery-page {
+    width: 100%;
+    padding: 16px 0 40px;
+  }
+
+  .workspace-main .discovery-search-panel {
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    padding: 16px;
+  }
+
+  .workspace-main .discovery-query-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-main .discovery-query-grid > .button {
+    grid-column: auto;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .workspace-main .discovery-location-row > .discovery-field {
+    width: 100%;
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+
+  .workspace-main .discovery-location-row > .discovery-field select {
+    width: 100%;
+  }
+
+  .workspace-main .discovery-advanced-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-main .discovery-advanced-grid .amenity-filters,
+  .workspace-main .discovery-advanced-actions {
+    grid-column: auto;
+  }
+
+  .workspace-main .detail-aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-main .review-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-main .review-form .discovery-field:nth-child(3) {
+    grid-column: auto;
+  }
+
+  .workspace-main .booking-controls {
+    flex-wrap: wrap;
+  }
+
+  .workspace-main .booking-controls .field {
+    width: 100%;
+    max-width: none;
+  }
+
+  .workspace-main .venue-card-title h3 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .workspace-main .venue-rating {
+    flex-shrink: 1;
+  }
 }
 
 @media (max-width: 420px) {
@@ -228,6 +364,68 @@
     padding-left: 12px;
   }
 
+  .workspace-main .account-content {
+    width: 100%;
+  }
+
+  .workspace-main .account-card {
+    padding: 14px 12px;
+  }
+
+  .workspace-main .role-choice-card {
+    padding: 18px 15px;
+  }
+
+  .workspace-main .form-utility-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .workspace-main :where(.room-filter-bar, .vendor-filter-bar, .vendor-score-row, .venue-map-tools, .map-place-search, .analytics-range-form) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-main .filter-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspace-main .filter-two > .field,
+  .workspace-main .filter-two input {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .workspace-main :where(.vendor-score-row > div, .vendor-span, .form-span) {
+    grid-column: auto;
+  }
+
+  .workspace-main :where(.vendor-score-row label, .room-filter-bar .field, .vendor-filter-bar .field, .feature-filter) {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .workspace-main :where(.appearance-card, .settings-profile-link, .profile-photo, .vendor-bank-transfer-card) {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .workspace-main :where(.appearance-options, .appearance-options button, .settings-profile-link .button) {
+    width: 100%;
+  }
+
+  .workspace-main .appearance-options button {
+    min-width: 0;
+  }
+
+  .workspace-main .appearance-options {
+    flex-wrap: wrap;
+  }
+
+  .workspace-main .appearance-options button {
+    flex: 1 1 120px;
+  }
+
   .workspace-mobile-dock {
     gap: 0;
     padding-top: 5px;
@@ -236,10 +434,6 @@
   .mobile-dock-link {
     min-height: 52px;
     font-size: 8px;
-  }
-
-  .vendor-metrics {
-    gap: 8px;
   }
 
   .vendor-metrics > .card {
@@ -283,6 +477,11 @@
     gap: 5px;
     padding-inline: 6px;
     font-size: 12px;
+  }
+
+  .activity-row,
+  .chat-row {
+    max-width: 100%;
   }
 
   .ps-dialog-actions {
