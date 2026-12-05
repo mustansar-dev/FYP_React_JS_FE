@@ -13,6 +13,7 @@ import './styles/native-parity.css';
 import './styles/workspace-shell.css';
 import './styles/features.css';
 import './styles/icons.css';
+import './styles/mobile-responsive.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode><BrowserRouter><App /></BrowserRouter></React.StrictMode>,
