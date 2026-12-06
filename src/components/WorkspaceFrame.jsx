@@ -66,16 +66,17 @@ export default function WorkspaceFrame({ role, children, mainClassName = '' }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
-  const items = navigation[role || 'public'];
-  const primaryPaths = role === 'player'
+  const signedIn = Boolean(auth.user) && role && role !== 'public';
+  const navigationRole = signedIn ? role : 'public';
+  const items = navigation[navigationRole];
+  const primaryPaths = navigationRole === 'player'
     ? ['/player', '/player/venues', '/player/rooms', '/player/bookings', '/player/chat']
-    : role === 'vendor' ? ['/vendor', '/vendor/venues', '/vendor/bookings', '/vendor/chat', '/vendor/analytics'] : [];
+    : navigationRole === 'vendor' ? ['/vendor', '/vendor/venues', '/vendor/bookings', '/vendor/chat', '/vendor/analytics'] : [];
   const mobileItems = primaryPaths.map(path => items.find(item => item.to === path)).filter(Boolean);
   const moreItems = items.filter(item => !primaryPaths.includes(item.to));
   const matches = item => [item.to, ...(item.also || [])].some(path => item.end ? location.pathname === path : location.pathname === path || location.pathname.startsWith(`${path}/`));
   const moreIsActive = moreItems.some(matches);
   const moreCount = moreItems.reduce((sum, item) => sum + countFor(item, summary), 0);
-  const signedIn = Boolean(auth.user) && role && role !== 'public';
   const profileActive = location.pathname === '/profile';
 
   async function handleLogout() {
@@ -84,11 +85,11 @@ export default function WorkspaceFrame({ role, children, mainClassName = '' }) {
   }
 
   return (
-    <div className={`workspace-layout workspace-layout-${role || 'public'}`}>
+    <div className={`workspace-layout workspace-layout-${navigationRole}`}>
       <aside className="workspace-rail">
         <Brand />
-        <div className="rail-label">{role === 'vendor' ? 'Venue provider' : role === 'player' ? 'Player menu' : 'PlaySpot'}</div>
-        <nav className="rail-nav" aria-label={`${role || 'public'} navigation`}>
+        <div className="rail-label">{navigationRole === 'vendor' ? 'Venue provider' : navigationRole === 'player' ? 'Player menu' : 'PlaySpot'}</div>
+        <nav className="rail-nav" aria-label={`${navigationRole} navigation`}>
           {items.map(item => <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `rail-link${isActive || matches(item) ? ' active' : ''}`}><span className="rail-link-icon" aria-hidden="true"><Icon name={item.icon} size={18} /></span><span className="rail-link-label">{item.label}</span><Badge count={countFor(item, summary)} label={item.badge === 'chats' ? 'unread chats' : 'unread updates'} /></NavLink>)}
         </nav>
         {signedIn && <NotificationPrompt />}
