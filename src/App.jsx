@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Provider } from 'react-redux';
 import ProtectedRoute from './auth/ProtectedRoute';
 import { AppearanceProvider } from './auth/AppearanceContext';
 import { AuthProvider, roleName, useAuth } from './auth/AuthContext';
@@ -9,6 +10,7 @@ import { RealtimeProvider } from './realtime/RealtimeContext';
 import { Button, Card, Container } from './components/ui';
 import brandMark from './assets/brand-mark.png';
 import Icon from './components/Icon';
+import { store } from './store';
 
 const LoginPage = lazy(() => import('./pages/AuthPages').then(module => ({ default: module.LoginPage })));
 const RegistrationChoicePage = lazy(() => import('./pages/AuthPages').then(module => ({ default: module.RegistrationChoicePage })));
@@ -122,5 +124,5 @@ function AppRoutes() {
 }
 
 export default function App() {
-  return <AuthProvider><AppearanceProvider><RealtimeProvider><DialogProvider><AppRoutes /></DialogProvider></RealtimeProvider></AppearanceProvider></AuthProvider>;
+  return <Provider store={store}><AuthProvider><AppearanceProvider><RealtimeProvider><DialogProvider><AppRoutes /></DialogProvider></RealtimeProvider></AppearanceProvider></AuthProvider></Provider>;
 }

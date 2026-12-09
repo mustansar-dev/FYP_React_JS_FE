@@ -55,6 +55,8 @@
 .sports-fieldset legend { margin-bottom: 9px; }
 .sports-fieldset legend span { color:var(--tx-8190a4); font-weight: 400; }
 .sport-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.sport-options-list { margin: 0; padding: 0; list-style: none; }
+.sport-options-list li { display: flex; }
 .sport-option { min-height: 35px; padding: 0 12px; border:1px solid var(--bd-d5e0eb); border-radius: 999px; color:var(--tx-41526b); background:var(--bg-ffffff); cursor: pointer; font-size: 12px; }
 .sport-option:hover { border-color:#168f5a; }
 .sport-option.selected { border-color:#168f5a; color:var(--tx-126f45); background:var(--bg-eaf6ef); }

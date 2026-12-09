@@ -47,7 +47,7 @@ export function LoginPage() {
 
   return <AccountPage title="Welcome back" subtitle="Log in to your PlaySpot account.">
     <Card as="section" className="account-card">
-      <form className="account-form" onSubmit={submit} noValidate>
+      <form className="account-form" onSubmit={submit}>
         <FormMessage error={error} />
         <Field id="login-identifier" label="Email address or phone number" type="text" autoComplete="username" required maxLength={320} value={identifier} onChange={event => setIdentifier(event.target.value)} />
         <Field id="login-password" label="Password" type="password" autoComplete="current-password" required maxLength={72} value={password} onChange={event => setPassword(event.target.value)} />
@@ -125,7 +125,7 @@ function RegistrationForm({ role }) {
 
   return <AccountPage role={role} title={vendor ? 'Create a provider account' : 'Create your player account'} subtitle={vendor ? 'Start with your account details. Venue setup is a separate step.' : 'Join players and discover sports venues.'}>
     <Card as="section" className="account-card">
-      <form className="account-form" onSubmit={submit} noValidate>
+      <form className="account-form" onSubmit={submit}>
         <FormMessage error={error} />
         <div className="form-two-columns">
           <Field id="register-first-name" label="First name" type="text" autoComplete="given-name" required maxLength={60} value={values.firstName} onChange={event => setField('firstName', event.target.value)} />
@@ -134,7 +134,7 @@ function RegistrationForm({ role }) {
         <Field id="register-email" label="Email address" type="email" autoComplete="email" required maxLength={320} value={values.email} onChange={event => setField('email', event.target.value)} />
         <Field id="register-phone" label="Phone number" type="tel" autoComplete="tel" required={vendor} hint={vendor ? 'Required for provider accounts.' : 'Optional for player accounts.'} value={values.phone} onChange={event => setField('phone', event.target.value)} />
         {vendor && <><Field id="register-business" label="Business name" type="text" autoComplete="organization" required maxLength={160} value={values.businessName} onChange={event => setField('businessName', event.target.value)} /><Field id="register-contact-phone" label="Business contact phone" type="tel" autoComplete="tel" hint="Optional; the account phone will be used if left blank." value={values.contactPhone} onChange={event => setField('contactPhone', event.target.value)} /></>}
-        {!vendor && <fieldset className="sports-fieldset"><legend>Sports you enjoy <span>(optional)</span></legend>{sportsNotice && <p className="field-hint">{sportsNotice}</p>}{sports.length > 0 ? <div className="sport-options">{sports.map(sport => <button key={sport.id} className={`sport-option${preferredSports.includes(sport.code) ? ' selected' : ''}`} type="button" aria-pressed={preferredSports.includes(sport.code)} onClick={() => toggleSport(sport.code)}>{sport.name}</button>)}</div> : !sportsNotice && <p className="field-hint">Loading available sports…</p>}</fieldset>}
+        {!vendor && <fieldset className="sports-fieldset"><legend>Sports you enjoy <span>(optional)</span></legend>{sportsNotice && <p className="field-hint">{sportsNotice}</p>}{sports.length > 0 ? <ul className="sport-options sport-options-list">{sports.map(sport => <li key={sport.id}><button className={`sport-option${preferredSports.includes(sport.code) ? ' selected' : ''}`} type="button" aria-pressed={preferredSports.includes(sport.code)} onClick={() => toggleSport(sport.code)}>{sport.name}</button></li>)}</ul> : !sportsNotice && <p className="field-hint">Loading available sports…</p>}</fieldset>}
         <div className="form-two-columns">
           <Field id="register-password" label="Password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} value={values.password} onChange={event => setField('password', event.target.value)} />
           <Field id="register-confirm-password" label="Confirm password" type="password" autoComplete="new-password" required maxLength={72} value={values.confirmPassword} onChange={event => setField('confirmPassword', event.target.value)} />
@@ -195,14 +195,14 @@ export function ForgotPasswordPage() {
 
   return <AccountPage title="Reset your password" subtitle={step === 'email' ? 'We will email you a 6-digit code to set a new password.' : 'Enter the code from the email and choose a new password.'}>
     <Card as="section" className="account-card">
-      {step === 'email' ? <form className="account-form" onSubmit={requestCode} noValidate>
+      {step === 'email' ? <form className="account-form" onSubmit={requestCode}>
         <FormMessage error={error} />
         <Field id="forgot-email" label="Email address" type="email" autoComplete="email" required maxLength={320} value={email} onChange={event => setEmail(event.target.value)} />
         <Button type="submit" disabled={busy}>{busy ? 'Sending code…' : 'Email me a code'}</Button>
         <p className="form-bottom-copy">Remembered it? <Link to="/login">Back to log in</Link></p>
-      </form> : <form className="account-form" onSubmit={reset} noValidate>
+      </form> : <form className="account-form" onSubmit={reset}>
         <FormMessage error={error} success={notice} />
-        <Field id="reset-code" label="6-digit code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required value={code} onChange={event => setCode(event.target.value.replace(/\D/g, ''))} />
+        <Field id="reset-code" label="6-digit code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={event => setCode(event.target.value.replace(/\D/g, ''))} />
         <Field id="reset-password" label="New password" type="password" autoComplete="new-password" minLength={8} maxLength={72} required value={password} onChange={event => setPassword(event.target.value)} hint="At least 8 characters." />
         <Field id="reset-confirm" label="Confirm new password" type="password" autoComplete="new-password" maxLength={72} required value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} />
         <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Set new password'}</Button>

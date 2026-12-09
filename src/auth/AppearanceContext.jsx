@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import CssBaseline from '@mui/material/CssBaseline';
+import { createTheme, ThemeProvider } from '@mui/material/styles';
 import { apiRequest } from '../services/apiClient';
 import { useAuth } from './AuthContext';
 
@@ -23,6 +25,32 @@ export function AppearanceProvider({ children }) {
   const [error, setError] = useState('');
   const requestId = useRef(0);
   const savedPreference = user?.themePreference;
+  const muiTheme = useMemo(() => createTheme({
+    palette: {
+      mode,
+      primary: mode === 'dark'
+        ? { main: '#a7dc71', contrastText: '#10231a' }
+        : { main: '#1a8f57', contrastText: '#ffffff' },
+      secondary: mode === 'dark'
+        ? { main: '#9be0b1', contrastText: '#10231a' }
+        : { main: '#126b40', contrastText: '#ffffff' },
+      background: mode === 'dark'
+        ? { default: '#111a19', paper: '#1b2a24' }
+        : { default: '#f5f8f6', paper: '#ffffff' },
+      text: mode === 'dark'
+        ? { primary: '#e3ece6', secondary: '#a9b9af' }
+        : { primary: '#14251c', secondary: '#5b6b62' },
+      divider: mode === 'dark' ? '#34463e' : '#dfe7e1',
+    },
+    shape: { borderRadius: 10 },
+    typography: {
+      fontFamily: 'Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
+      button: { fontWeight: 700, textTransform: 'none' },
+    },
+    components: {
+      MuiButton: { defaultProps: { disableElevation: true } },
+    },
+  }), [mode]);
 
   useEffect(() => {
     if (savedPreference) setModeState(normalize(savedPreference));
@@ -54,7 +82,9 @@ export function AppearanceProvider({ children }) {
     mode, setMode, saving, error,
     toggleMode: () => setMode(mode === 'light' ? 'dark' : 'light'),
   }), [mode, setMode, saving, error]);
-  return <AppearanceContext.Provider value={value}>{children}</AppearanceContext.Provider>;
+  return <AppearanceContext.Provider value={value}>
+    <ThemeProvider theme={muiTheme}><CssBaseline />{children}</ThemeProvider>
+  </AppearanceContext.Provider>;
 }
 
 export function useAppearance() {

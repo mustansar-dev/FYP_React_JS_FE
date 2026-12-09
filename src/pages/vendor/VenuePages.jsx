@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { useAuth } from '../../auth/AuthContext';
 import { Button, Card, Field } from '../../components/ui';
 import { apiRequest } from '../../services/apiClient';
 import { useDialog } from '../../components/Dialog';
@@ -54,7 +53,6 @@ export function VendorVenueEditorPage() {
   const creating = venueId === 'new';
   const navigate = useNavigate();
   const dialog = useDialog();
-  const { user } = useAuth();
   const [venue, setVenue] = useState(null);
   const [, setVenues] = useState([]);
   const [sports, setSports] = useState([]);
@@ -110,7 +108,7 @@ export function VendorVenueEditorPage() {
       const result = creating
         ? await apiRequest('/venues', { method: 'POST', body })
         : await apiRequest(`/venues/${venueId}`, { method: 'PATCH', body });
-      if (creating) navigate(`/vendor/venues/${result.id}`, { replace: true, state: { notice: 'Venue created. Add a court and review the draft before publishing.' } });
+      if (creating) navigate(`/vendor/venues/${result.id}`, { replace: true, state: { notice: 'Venue created. Add a court, then publish it when your listing is ready.' } });
       else { setVenue(result); setForm(toVenueForm(result)); setNotice('Venue details saved.'); await load(); }
     } catch (requestError) { setError(formatError(requestError)); }
     finally { setSaving(false); }
@@ -184,7 +182,6 @@ export function VendorVenueEditorPage() {
 
   const courts = (venue?.grounds || []).filter(item => item.isActive !== false);
   const media = venue?.media || [];
-  const verificationPending = user?.vendorProfile?.verificationStatus === 'PENDING';
   return <VendorPage title={creating ? 'Create a venue' : venue?.name || 'Venue details'} subtitle="Venue coordinates, courts and media feed the player discovery and booking flows." actions={<Button as={Link} to="/vendor/venues" variant="secondary">Back to Venue</Button>}>
     {loading ? <Card className="vendor-empty">Loading venue data…</Card> : <>
       <ErrorCard error={error} retry={load} />
@@ -205,8 +202,7 @@ export function VendorVenueEditorPage() {
           <fieldset className="vendor-check-group vendor-span"><legend>Facilities</legend><div className="vendor-check-list">{amenities.map(item => <label key={item.id}><input type="checkbox" checked={form.facilities.includes(item.name)} onChange={() => toggleList('facilities', item.name)} /><FacilityLabel name={item.name} size={18} /></label>)}</div></fieldset>
           <label className="vendor-check-control vendor-span"><input type="checkbox" checked={form.parkingAvailable} onChange={event => setVenueField('parkingAvailable', event.target.checked)} /><FacilityLabel name="Parking" size={18}>Parking available</FacilityLabel></label>
           {form.parkingAvailable && <Field id="vendor-parking-spaces" label="Parking spaces" type="number" min="0" max="100000" value={form.parkingSpaces} onChange={event => setVenueField('parkingSpaces', event.target.value)} />}
-          <label className="vendor-check-control vendor-span"><input type="checkbox" checked={form.published} disabled={verificationPending && !venue?.published} onChange={event => setVenueField('published', event.target.checked)} /> Publish this venue</label>
-          {verificationPending && <p className="vendor-note vendor-span">The backend keeps vendor accounts pending review from publishing. Save a draft while approval is pending.</p>}
+          <label className="vendor-check-control vendor-span"><input type="checkbox" checked={form.published} onChange={event => setVenueField('published', event.target.checked)} /> Publish this venue</label>
           <div className="vendor-form-actions vendor-span"><Button disabled={saving || !form.sports.length}>{saving ? 'Saving venue…' : creating ? 'Create venue' : 'Save venue details'}</Button>{!creating && <Button type="button" variant="secondary" onClick={async () => { if (!await dialog.confirm({ title: 'Delete this venue?', message: 'It will be removed from player discovery. Past bookings stay in your records.', confirmLabel: 'Delete venue', tone: 'danger' })) return; apiRequest(`/venues/${venue.id}`, { method: 'DELETE' }).then(() => navigate('/vendor/venues', { replace: true })).catch(error => setError(error.message)); }}>Delete venue</Button>}</div>
         </form>
       </Card>

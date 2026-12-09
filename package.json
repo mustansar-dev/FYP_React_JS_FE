@@ -11,10 +11,19 @@
     "check": "npm run lint && npm test && npm run build"
   },
   "dependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/material": "^9.6.0",
+    "@reduxjs/toolkit": "^2.16.0",
     "react": "19.2.3",
     "react-dom": "19.2.3",
-    "react-router-dom": "6.30.6",
+    "react-redux": "^9.3.1",
+    "react-router-dom": "^7.18.7",
     "socket.io-client": "4.8.4"
+  },
+  "overrides": {
+    "glob": "^14.0.6",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@babel/core": "7.29.7",
@@ -38,10 +47,10 @@
     "style-loader": "4.0.0",
     "webpack": "5.109.2",
     "webpack-cli": "5.1.4",
-    "webpack-dev-server": "5.2.2"
+    "webpack-dev-server": "^6.2.1"
   },
   "engines": {
-    "node": ">=22.11.0"
+    "node": ">=22.15.0"
   },
   "jest": {
     "testEnvironment": "jsdom",

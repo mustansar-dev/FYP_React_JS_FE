@@ -173,7 +173,7 @@ export function AccountProfile() {
       <Card as="section" className="account-card" aria-labelledby="profile-details-title">
         <h2 id="profile-details-title" className="profile-section-title">Profile details</h2>
         {loading ? <p className="loading-inline" aria-live="polite">Loading profile…</p> : error && !form.name ? <div className="form-message form-message-error" role="alert">{error} <button type="button" className="text-button" onClick={() => window.location.reload()}>Try again</button></div> : (
-          <form className="account-form" onSubmit={save} noValidate>
+          <form className="account-form" onSubmit={save}>
             {error && <div className="form-message form-message-error" role="alert">{error}</div>}
             {success && <div className="form-message form-message-success" role="status">{success}</div>}
             <p className="profile-email"><strong>{user.email}</strong><span>Account email is managed by PlaySpot.</span></p>
