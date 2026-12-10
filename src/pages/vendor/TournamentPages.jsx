@@ -57,7 +57,7 @@ export function VendorTournamentCreatePage() {
       <Field id="tournament-prize" label="Prize (PKR)" type="number" min="0" value={form.prizePKR} onChange={event => setForm({ ...form, prizePKR: event.target.value })} required />
       <fieldset className="vendor-check-group vendor-span"><legend>Reserve courts</legend>{courts.length ? <div className="vendor-check-list">{courts.map(item => <label key={item.id}><input type="checkbox" checked={courtIds.includes(item.id)} onChange={() => toggleCourt(item.id)} />{item.name} · {money(item.hourlyPricePKR)}/hour</label>)}</div> : <p>Select a venue and sport that has active courts.</p>}</fieldset>
       <p className="vendor-note vendor-span">The backend validates venue ownership, court sport, schedules, overlap and the start time. The server remains authoritative for tournament bookings.</p>
-      <div className="vendor-form-actions vendor-span"><Button disabled={saving || !sportId || !courtIds.length}>{saving ? 'Creating tournament…' : 'Create tournament'}</Button></div>
+      <div className="vendor-form-actions vendor-span"><Button type="submit" disabled={saving || !sportId || !courtIds.length}>{saving ? 'Creating tournament…' : 'Create tournament'}</Button></div>
     </form></Card>
   </VendorPage>;
 }
@@ -108,7 +108,7 @@ function TournamentEditor({ tournament, onSaved, onCancel }) {
       <Field id="edit-tournament-prize" label="Prize (PKR)" type="number" min="0" value={form.prizePKR} onChange={event => set('prizePKR', event.target.value)} />
       <fieldset className="vendor-check-group vendor-span"><legend>Reserved courts</legend>{venues.loading ? <p>Loading courts…</p> : courts.length ? <div className="vendor-check-list">{courts.map(item => <label key={item.id}><input type="checkbox" checked={form.courtIds.includes(item.id)} onChange={() => set('courtIds', form.courtIds.includes(item.id) ? form.courtIds.filter(id => id !== item.id) : [...form.courtIds, item.id])} />{item.name}</label>)}</div> : <p>No active courts for this sport at the venue.</p>}</fieldset>
       {error && <p className="form-message form-message-error vendor-span" role="alert">{error}</p>}
-      <div className="vendor-form-actions vendor-span"><Button disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</Button><Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button></div>
+      <div className="vendor-form-actions vendor-span"><Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</Button><Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button></div>
     </form>
   </Card>;
 }
@@ -134,7 +134,7 @@ function PrizePanel({ tournament, onSaved }) {
           <label className="vendor-field" htmlFor="prize-method">Paid by<select id="prize-method" value={method} onChange={event => setMethod(event.target.value)}>{PRIZE_METHODS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
           <label className="vendor-field" htmlFor="prize-reference">Reference (optional)<input id="prize-reference" value={reference} maxLength={120} onChange={event => setReference(event.target.value)} placeholder="Transaction ID" /></label>
           {error && <p className="form-message form-message-error vendor-span" role="alert">{error}</p>}
-          <div className="vendor-form-actions vendor-span"><Button disabled={busy}>{busy ? 'Saving…' : 'Record prize payout'}</Button></div></form>}
+          <div className="vendor-form-actions vendor-span"><Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Record prize payout'}</Button></div></form>}
   </Card>;
 }
 
@@ -216,7 +216,7 @@ export function VendorTournamentDetailPage() {
       <Card className="vendor-panel"><TournamentLeaderboard tournamentId={tournament.id} winnerTeamName={tournament.winnerTeamName} refreshKey={boardKey} /></Card>
       <Card className="vendor-panel"><div className="vendor-panel-heading"><div><h2>Record scores</h2><p>Scores feed this tournament’s leaderboard and the common sport leaderboard.</p></div><Button as={Link} to="/vendor/leaderboards" variant="secondary">Common leaderboard</Button></div>
         {tournament.participants?.length ? <form onSubmit={saveScores}><div className="vendor-score-list">{tournament.participants.map(item => <div className="vendor-score-row" key={item.id}><div><strong>{item.teamName}</strong><small>{item.user?.name || 'Team lead'} · {(item.teamMemberNames || []).join(', ') || 'Individual'} · entry {statusLabel(item.paymentStatus)}</small></div><label>Wins<input type="number" min="0" max="1000" value={scores[item.id]?.wins ?? 0} onChange={event => setScores(current => ({ ...current, [item.id]: { ...current[item.id], wins: event.target.value } }))} /></label><label>Points<input type="number" min="0" max="1000000" value={scores[item.id]?.points ?? 0} onChange={event => setScores(current => ({ ...current, [item.id]: { ...current[item.id], points: event.target.value } }))} /></label></div>)}</div>
-          <Button disabled={busy || tournament.status === 'CANCELLED'}>{busy ? 'Saving scores…' : 'Save scores'}</Button></form> : <p className="empty-inline">No teams have registered yet.</p>}
+          <Button type="submit" disabled={busy || tournament.status === 'CANCELLED'}>{busy ? 'Saving scores…' : 'Save scores'}</Button></form> : <p className="empty-inline">No teams have registered yet.</p>}
       </Card>
       {refunds.length > 0 && <Card className="vendor-panel"><h2>Entry fees to refund</h2>{refunds.map(item => <article className="vendor-payment-row" key={item.payment.id}><div><strong>{item.payer?.name || 'Team lead'}{item.tournament?.teamName ? ` · ${item.tournament.teamName}` : ''}</strong><p>{money(Number(item.payment.amountPaisa || 0) / 100)} · paid by {statusLabel(item.payment.method)}</p></div><RefundForm compact payment={item.payment} onDone={() => { setNotice('Refund recorded. The player has been notified.'); refreshRelated(); }} /></article>)}</Card>}
       <Card className="vendor-panel"><h2>Entry payments due at the venue</h2>{duePayments.length ? duePayments.map(item => <article className="vendor-payment-row" key={item.payment.id}><div><strong>{item.payer?.name || 'Team lead'}</strong><p>{money(Number(item.payment.amountPaisa || 0) / 100)} · {statusLabel(item.payment.status)}</p></div><Button type="button" disabled={busy} onClick={() => markTournamentCash(item)}>Record cash received</Button></article>) : <p className="empty-inline">No cash entry fees are waiting.</p>}</Card>

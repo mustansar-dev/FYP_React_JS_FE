@@ -597,7 +597,7 @@ export function VenueMapPage() {
                 placeholder="Try Gulberg, DHA, or a city"
               />
             </label>
-            <Button disabled={placeBusy}>
+            <Button type="submit" disabled={placeBusy}>
               {placeBusy ? 'Searching…' : 'Search places'}
             </Button>
           </form>

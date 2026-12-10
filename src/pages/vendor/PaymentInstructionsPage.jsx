@@ -24,7 +24,7 @@ export function VendorPaymentInstructionsPage() {
       <label className="vendor-field vendor-span" htmlFor="bank-instructions">Transfer instructions<textarea id="bank-instructions" value={form.instructions} onChange={event => setForm({ ...form, instructions: event.target.value })} rows={4} maxLength={1000} /></label>
       <label className="vendor-check-control vendor-span"><input type="checkbox" checked={form.active} onChange={event => setForm({ ...form, active: event.target.checked })} /> Enable bank transfer checkout</label>
       <p className="vendor-note vendor-span">Players submit a receipt for vendor review. Uploading proof does not mark a payment as paid.</p>
-      <div className="vendor-form-actions vendor-span"><Button disabled={saving}>{saving ? 'Saving bank details…' : 'Save bank details'}</Button></div>
+      <div className="vendor-form-actions vendor-span"><Button type="submit" disabled={saving}>{saving ? 'Saving bank details…' : 'Save bank details'}</Button></div>
     </form></Card>}
   </VendorPage>;
 }

@@ -27,7 +27,7 @@ export function RefundForm({ payment, onDone, compact = false }) {
     <label className="vendor-field" htmlFor={`refund-ref-${payment.id}`}>Reference (optional)<input id={`refund-ref-${payment.id}`} value={reference} maxLength={120} onChange={event => setReference(event.target.value)} placeholder={method === 'CASH' ? 'Receipt number' : 'Transaction ID'} /></label>
     {!compact && <label className="vendor-field vendor-span" htmlFor={`refund-note-${payment.id}`}>Note (optional)<input id={`refund-note-${payment.id}`} value={note} maxLength={500} onChange={event => setNote(event.target.value)} /></label>}
     {error && <p className="form-message form-message-error vendor-span" role="alert">{error}</p>}
-    <div className="vendor-form-actions vendor-span"><Button disabled={busy}>{busy ? 'Saving…' : `Mark ${money(payment.amountPaisa / 100)} refunded`}</Button></div>
+    <div className="vendor-form-actions vendor-span"><Button type="submit" disabled={busy}>{busy ? 'Saving…' : `Mark ${money(payment.amountPaisa / 100)} refunded`}</Button></div>
   </form>;
 }
 

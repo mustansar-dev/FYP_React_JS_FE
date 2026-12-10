@@ -38,7 +38,7 @@ function ReplyEditor({ review, onSaved }) {
     <textarea id={`reply-${review.id}`} rows={3} maxLength={1000} value={text} onChange={event => setText(event.target.value)} placeholder="Thank them, answer their question, or explain what you will improve." autoFocus />
     <small>{text.length}/1000 · The player is notified, and the reply appears under their review.</small>
     {error && <p className="form-message form-message-error" role="alert">{error}</p>}
-    <div className="button-row"><Button disabled={busy}>{busy ? 'Saving…' : 'Post reply'}</Button><Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button></div>
+    <div className="button-row"><Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Post reply'}</Button><Button type="button" variant="secondary" onClick={() => setOpen(false)}>Cancel</Button></div>
   </form>;
 }
 

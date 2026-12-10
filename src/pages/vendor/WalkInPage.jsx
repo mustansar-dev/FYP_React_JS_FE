@@ -71,7 +71,7 @@ export function VendorWalkInPage() {
       {slot && <div className="walkin-summary vendor-span"><dl className="vendor-dl"><dt>Court time</dt><dd>{selectedSlot?.startTime}–{selectedSlot?.endTime} · {money(groundFee)}</dd>{addOnLines.map(line => <Fragment key={line.item.id}><dt>{line.item.name} × {line.quantity}</dt><dd>{money(line.total)}</dd></Fragment>)}<dt><strong>Total</strong></dt><dd><strong>{money(total)}</strong></dd></dl>
         {total > 0 && <div className="walkin-payment" role="radiogroup" aria-label="Payment"><label><input type="radio" name="walkin-payment" checked={paymentCollected} onChange={() => setPaymentCollected(true)} /><Icon name="cash" size={18} /> Paid now at the counter</label><label><input type="radio" name="walkin-payment" checked={!paymentCollected} onChange={() => setPaymentCollected(false)} /><Icon name="clock" size={18} /> Will pay later at the venue</label></div>}
         <p className="vendor-note">The time is checked again when you save, so it cannot be double-booked.</p></div>}
-      <div className="vendor-form-actions vendor-span"><Button disabled={saving || loading || !slot}><Icon name="calendarCheck" size={18} />{saving ? 'Saving walk-in…' : total > 0 && paymentCollected ? `Book and record ${money(total)} paid` : 'Confirm walk-in booking'}</Button></div>
+      <div className="vendor-form-actions vendor-span"><Button type="submit" disabled={saving || loading || !slot}><Icon name="calendarCheck" size={18} />{saving ? 'Saving walk-in…' : total > 0 && paymentCollected ? `Book and record ${money(total)} paid` : 'Confirm walk-in booking'}</Button></div>
     </form></Card>}
   </VendorPage>;
 }

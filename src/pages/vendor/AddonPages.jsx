@@ -53,7 +53,7 @@ export function VendorAddonsPage() {
       <Field id="addon-price" label="Unit price (PKR)" type="number" min="0" max="10000000" value={draft.unitPricePKR} onChange={event => setDraft({ ...draft, unitPricePKR: event.target.value })} required />
       <Field id="addon-quantity" label="Available quantity" type="number" min="0" max="1000000" value={draft.quantityAvailable} onChange={event => setDraft({ ...draft, quantityAvailable: event.target.value })} required />
       <label className="vendor-check-control vendor-span"><input type="checkbox" checked={draft.active} onChange={event => setDraft({ ...draft, active: event.target.checked })} /> Available to players</label>
-      <div className="vendor-form-actions vendor-span"><Button disabled={saving}>{saving ? 'Saving…' : 'Save add-on'}</Button><Button type="button" variant="secondary" onClick={() => setDraft(null)}>Cancel</Button></div>
+      <div className="vendor-form-actions vendor-span"><Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save add-on'}</Button><Button type="button" variant="secondary" onClick={() => setDraft(null)}>Cancel</Button></div>
     </form></Card>}
   </VendorPage>;
 }
