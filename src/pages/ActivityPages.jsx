@@ -17,6 +17,7 @@ const shortTime = value => {
 
 function destinationFor(item, role) {
   const payload = item.payload || {};
+  if (item.type === 'CHAT' && payload.conversationId) return `/${role}/chat/${payload.conversationId}`;
   if (payload.bookingId) return `/${role}/bookings/${payload.bookingId}`;
   if (payload.tournamentId) return `/${role}/tournaments/${payload.tournamentId}`;
   if (payload.gameRoomId && role === 'player') return `/player/rooms/${payload.gameRoomId}`;
@@ -37,7 +38,7 @@ function notificationGlyph(item) {
   return 'bell';
 }
 
-/** Updates only: bookings, payments, registrations, reviews and room activity. Chats live on the Chats page. */
+/** Shows booking, payment, community and chat events; the Chats page remains the place to reply. */
 export function ActivityPage({ role }) {
   const navigate = useNavigate();
   const { socket, refreshSummary } = useRealtime();
@@ -66,7 +67,7 @@ export function ActivityPage({ role }) {
   useEffect(() => {
     if (!socket) return undefined;
     const onNotification = notification => {
-      if (!notification?.id || notification.type === 'CHAT') return;
+      if (!notification?.id) return;
       setNotifications(current => current.some(item => item.id === notification.id) ? current : [notification, ...current]);
     };
     socket.on('notification:new', onNotification);
@@ -74,9 +75,8 @@ export function ActivityPage({ role }) {
   }, [socket]);
 
   const updates = useMemo(() => notifications
-    .filter(item => item.type !== 'CHAT')
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))), [notifications]);
-  const unread = updates.filter(item => !item.readAt).length;
+  const unread = updates.filter(item => item.type !== 'CHAT' && !item.readAt).length;
 
   async function markAllRead() {
     setActionError('');
@@ -110,8 +110,8 @@ export function ActivityPage({ role }) {
   return <WorkspaceFrame role={role}>
     <section className="activity-page">
       <header className="activity-heading">
-        <div><p className="account-kicker">{role === 'vendor' ? 'Venue activity' : 'PlaySpot activity'}</p><h1>Updates</h1><p className="account-subtitle">Bookings, payments, registrations and reviews. Messages are in Chats.</p></div>
-        <div className="button-row">{unread > 0 && <Button variant="quiet" onClick={markAllRead}>Mark all as read</Button>}<Button variant="secondary" onClick={load} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</Button></div>
+        <div><p className="account-kicker">{role === 'vendor' ? 'Venue activity' : 'PlaySpot activity'}</p><h1>Updates</h1><p className="account-subtitle">Bookings, payments, registrations, reviews and new messages.</p></div>
+        <div className="button-row">{unread > 0 && <Button variant="quiet" onClick={markAllRead}>Mark updates as read</Button>}<Button variant="secondary" onClick={load} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</Button></div>
       </header>
       {(error || actionError) && <div className="form-message form-message-error" role="alert">{actionError || error}</div>}
       {loading && !updates.length ? <Card className="activity-empty">Loading updates…</Card> : updates.length ? <div className="activity-list">{updates.map(item => {
@@ -121,7 +121,7 @@ export function ActivityPage({ role }) {
           <span className="activity-copy"><span className="activity-row-title">{item.title}</span><span className="activity-row-body">{item.body}</span><span className="activity-row-meta">{shortTime(item.createdAt)}{destination ? ' · Open details' : ''}</span></span>
           {!item.readAt && <span className="unread-dot" aria-label="Unread" />}
         </button>;
-      })}</div> : <Card className="activity-empty"><h2>No updates yet</h2><p>New bookings, registrations, payments and venue activity will appear here.</p></Card>}
+      })}</div> : <Card className="activity-empty"><h2>No updates yet</h2><p>Booking steps, payment decisions, completed bookings and new messages will appear here.</p></Card>}
     </section>
   </WorkspaceFrame>;
 }
