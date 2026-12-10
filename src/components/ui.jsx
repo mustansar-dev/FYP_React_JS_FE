@@ -54,22 +54,27 @@ export function Button({ as: Tag = 'button', variant = 'primary', className = ''
 }
 
 export function Field({ label, id, hint, error, ...props }) {
-  return <TextField
-    id={id}
-    label={label}
-    className={`field ${error ? 'field-invalid' : ''}`}
-    error={Boolean(error)}
-    helperText={error || hint || undefined}
-    variant="outlined"
-    size="small"
-    fullWidth
-    sx={{
-      '& .MuiInputBase-root': { minHeight: 43, borderRadius: '9px', color: 'var(--ps-text, #14251c)', backgroundColor: 'var(--ps-surface, #fff)' },
-      '& .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--ps-border, #dfe7e1)' },
-      '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--ps-border-strong, #c8d5cc)' },
-      '& .MuiInputLabel-root': { color: 'var(--ps-text-muted, #5b6b62)' },
-      '& .MuiFormHelperText-root': { marginLeft: 0, marginRight: 0, color: error ? 'var(--ps-danger-text, #a23a36)' : 'var(--ps-text-muted, #5b6b62)' },
-    }}
-    {...props}
-  />;
+  const required = Boolean(props.required);
+  return <div className={`field${error ? ' field-invalid' : ''}`}>
+    <label className="field-label" htmlFor={id}>{label}{required && <span aria-hidden="true" className="field-required"> *</span>}</label>
+    <TextField
+      id={id}
+      className="field-control"
+      hiddenLabel
+      error={Boolean(error)}
+      helperText={error || hint || undefined}
+      variant="outlined"
+      size="small"
+      fullWidth
+      sx={{
+        '& .MuiInputBase-root': { minHeight: 42, borderRadius: '10px', color: 'var(--ps-text)', backgroundColor: 'var(--ps-surface)' },
+        '& .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--ps-border)' },
+        '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--ps-border-strong)' },
+        '& .Mui-focused .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--ps-accent)', borderWidth: 1, boxShadow: '0 0 0 3px color-mix(in srgb, var(--ps-accent) 16%, transparent)' },
+        '& .MuiInputBase-input': { padding: '10px 12px', fontSize: '13px' },
+        '& .MuiFormHelperText-root': { marginLeft: 0, marginRight: 0, color: error ? 'var(--ps-danger-text)' : 'var(--ps-text-muted)' },
+      }}
+      {...props}
+    />
+  </div>;
 }

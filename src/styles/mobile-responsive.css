@@ -1421,3 +1421,28 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+/* One label and control treatment for MUI fields and the native fields used by older forms. */
+.workspace-main .field{display:grid;min-width:0;gap:6px}
+.workspace-main .field-label,
+.workspace-main :is(.vendor-field,.discovery-field,.feature-filter,.feature-form>label,.receipt-form>label,.inline-form>label,.room-editor>label,.review-reply-form>label,.vendor-score-row>label,.ps-dialog-field){color:var(--ps-text-muted);font-size:12px;font-weight:650;line-height:1.35}
+.workspace-main .field-label{color:var(--ps-text-muted)}
+.workspace-main .field-required{color:var(--ps-danger-text)}
+.workspace-main :is(.vendor-field,.discovery-field,.feature-filter,.feature-form>label,.receipt-form>label,.inline-form>label,.room-editor>label,.review-reply-form>label,.vendor-score-row>label,.ps-dialog-field)>:is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),select,textarea),
+.workspace-main .field-control .MuiInputBase-root{box-sizing:border-box;min-height:42px;border-radius:10px;color:var(--ps-text);background:var(--ps-surface);font:inherit}
+.workspace-main :is(.vendor-field,.discovery-field,.feature-filter,.feature-form>label,.receipt-form>label,.inline-form>label,.room-editor>label,.review-reply-form>label,.vendor-score-row>label,.ps-dialog-field)>:is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),select,textarea){width:100%;padding:9px 12px;border:1px solid var(--ps-border-strong);outline:0;transition:border-color .15s ease,box-shadow .15s ease}
+.workspace-main :is(.vendor-field,.discovery-field,.feature-filter,.feature-form>label,.receipt-form>label,.inline-form>label,.room-editor>label,.review-reply-form>label,.vendor-score-row>label,.ps-dialog-field)>:is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),select,textarea):focus{border-color:var(--ps-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--ps-accent) 16%,transparent)}
+.workspace-main .field-control .MuiOutlinedInput-notchedOutline{border-color:var(--ps-border-strong)}
+.workspace-main .field-control .Mui-focused .MuiOutlinedInput-notchedOutline{border-color:var(--ps-accent)}
+.workspace-main .field-control .MuiInputBase-input{color:var(--ps-text);font:inherit}
+.workspace-main .field-control .MuiFormHelperText-root{margin:4px 0 0;color:var(--ps-text-muted);font-size:11px;line-height:1.45}
+.workspace-main .field-invalid .MuiFormHelperText-root{color:var(--ps-danger-text)}
+.workspace-main :is(.vendor-field,.discovery-field,.feature-filter,.feature-form>label,.receipt-form>label,.inline-form>label,.room-editor>label,.review-reply-form>label,.ps-dialog-field) textarea{min-height:88px;resize:vertical}
+.private-room-lookup{margin:14px 0;padding:18px}
+.private-room-lookup h2{margin:0 0 6px;font-size:18px;color:var(--ps-text)}
+.private-room-lookup>p{margin:0;color:var(--ps-text-muted);font-size:13px;line-height:1.55}
+.private-room-lookup .inline-form{align-items:end}
+.private-room-lookup .inline-form label{flex:1 1 260px}
+.private-room-preview{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:14px;padding:14px;border:1px solid var(--ps-border);border-radius:12px;background:var(--ps-surface-muted);color:var(--ps-text)}
+.private-room-preview>div{display:grid;gap:4px;min-width:0}
+.private-room-preview span{color:var(--ps-text-muted);font-size:12px;overflow-wrap:anywhere}
+@media(max-width:600px){.private-room-preview{align-items:stretch;flex-direction:column}.private-room-preview .button{width:100%}}
