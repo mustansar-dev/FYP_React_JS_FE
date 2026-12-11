@@ -5,6 +5,7 @@ import { useDialog } from '../components/Dialog';
 import WorkspaceFrame from '../components/WorkspaceFrame';
 import { Button, Card } from '../components/ui';
 import { apiRequest } from '../services/apiClient';
+import { uploadPaymentReceipt } from '../services/uploads';
 import Icon, { SportLabel } from '../components/Icon';
 
 const money = paisa => `PKR ${(Number(paisa || 0) / 100).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
@@ -142,7 +143,7 @@ export function RoomsPage() {
 export function CreateRoomPage() {
   const navigate = useNavigate(); const [sports, setSports] = useState([]); const [venues, setVenues] = useState([]); const [courts, setCourts] = useState([]);
   const [venueSearch, setVenueSearch] = useState('');
-  const [form, setForm] = useState({ sportId: '', title: '', locationLabel: '', venueId: '', courtId: '', startsAt: '', endsAt: '', date: localDateInput(), startTime: '', capacity: '8', visibility: 'PUBLIC' });
+  const [form, setForm] = useState({ sportId: '', title: '', locationLabel: '', venueId: '', courtId: '', startsAt: '', endsAt: '', date: localDateInput(), startTime: '', capacity: '8', visibility: 'PUBLIC', paymentMode: 'PAY_AT_VENUE' });
   const [availability, setAvailability] = useState(null); const [availabilityError, setAvailabilityError] = useState(''); const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [chatBusy, setChatBusy] = useState(false); const [created, setCreated] = useState(null);
   useEffect(() => {
@@ -182,7 +183,8 @@ export function CreateRoomPage() {
   const selectedSlot = availability?.slots?.find(slot => slot.startTime === form.startTime && slot.available);
   const slotDuration = selectedSlot ? (Number(selectedSlot.endTime.slice(0, 2)) * 60 + Number(selectedSlot.endTime.slice(3, 5))) - (Number(selectedSlot.startTime.slice(0, 2)) * 60 + Number(selectedSlot.startTime.slice(3, 5))) : 0;
   const estimatedTotalPaisa = selectedCourt && slotDuration ? Math.round(Number(selectedCourt.hourlyPricePKR) * 100 * slotDuration / 60) : 0;
-  const estimatedSharePaisa = Number(form.capacity) > 0 ? Math.ceil(estimatedTotalPaisa / Number(form.capacity)) : 0;
+  // The organizer is the only joined player when a room is created.
+  const estimatedSharePaisa = estimatedTotalPaisa;
   const capacityLimit = ({ Badminton: 4, Padel: 4, Futsal: 10, Football: 22, Cricket: 22 })[sportName] || 30;
   async function chatWithVenue() {
     if (!selectedVenue) return;
@@ -209,7 +211,7 @@ export function CreateRoomPage() {
       const result = await apiRequest('/game-rooms', { method: 'POST', body: {
         sportId: form.sportId, title: form.title.trim(), locationLabel,
         startsAt, endsAt,
-        capacity: Number(form.capacity), visibility: form.visibility, paymentMode: 'PAY_AT_VENUE',
+        capacity: Number(form.capacity), visibility: form.visibility, paymentMode: form.paymentMode,
         venueId: form.venueId, courtId: form.courtId,
       } });
       const room = result.room || result;
@@ -236,12 +238,130 @@ export function CreateRoomPage() {
       {selectedVenue && <div className="form-span room-venue-actions"><span>{selectedVenue.name}{selectedVenue.locationNote ? ` · ${selectedVenue.locationNote}` : ` · ${selectedVenue.city}`}</span><Button type="button" variant="secondary" disabled={chatBusy} onClick={chatWithVenue}>{chatBusy ? 'Opening chat…' : 'Chat with venue'}</Button></div>}
       <label>Player capacity<input required type="number" min="2" max={capacityLimit} value={form.capacity} onChange={event => setForm(current => ({ ...current, capacity: event.target.value }))} /><small>{sportName || 'This sport'} rooms support 2–{capacityLimit} players.</small></label>
       <label>Visibility<select value={form.visibility} onChange={event => setForm(current => ({ ...current, visibility: event.target.value }))}><option value="PUBLIC">Public</option><option value="PRIVATE">Private (invite code)</option></select></label>
-      {selectedSlot ? <div className="feature-note form-span room-cost-estimate"><strong>Transparent cost estimate</strong><span>{money(estimatedTotalPaisa)} venue total ÷ {Number(form.capacity) || '—'} planned players</span><span>Estimated organizer share: {money(estimatedSharePaisa)}</span><small>{selectedVenue?.name} · {selectedCourt?.name} · {form.date} · {selectedSlot.startTime}–{selectedSlot.endTime} ({availability?.timeZone || selectedVenue?.timeZone} local time). The backend rechecks availability and calculates exact whole-PKR shares when you create the room. All shares are due at the venue.</small></div> : <p className="feature-note form-span">Select a future available venue time to review the full court price and your organizer share. Room shares are due at the venue.</p>}
+      <label>Organizer payment method<select value={form.paymentMode} onChange={event => setForm(current => ({ ...current, paymentMode: event.target.value }))}><option value="PAY_AT_VENUE">Pay at venue</option><option value="ONLINE">Online payment</option><option value="BANK_TRANSFER">Bank transfer</option></select><small>Each player who joins can choose their own payment method later.</small></label>
+      {selectedSlot ? <div className="feature-note form-span room-cost-estimate"><strong>Transparent cost estimate</strong><span>{money(estimatedTotalPaisa)} venue total</span><span>Organizer share while you are the only joined player: {money(estimatedSharePaisa)}</span><small>{selectedVenue?.name} · {selectedCourt?.name} · {form.date} · {selectedSlot.startTime}–{selectedSlot.endTime} ({availability?.timeZone || selectedVenue?.timeZone} local time). The server recalculates each share as players join or leave. Each player chooses their own payment method.</small></div> : <p className="feature-note form-span">Select a future available venue time to review the full court price and your initial share. Each joined player chooses their own payment method.</p>}
       {error && <p role="alert" className="form-message form-message-error form-span">{error}</p>}
       <div className="form-span"><Button type="submit" disabled={busy || !sports.length || !selectedVenue || !selectedCourt || !selectedSlot}>{busy ? 'Reserving venue time…' : 'Reserve venue time & create room'}</Button></div>
     </form>
     {created && <div className="feature-note" role="status"><h2>Room created</h2><p>Server-calculated cost: {money(created.room.totalCostPaisa)} total · {money(created.room.perPlayerSharePaisa)} per player.</p>{created.inviteCode && <p>Private invite code (share only with invited players): <strong>{created.inviteCode}</strong></p>}<Button variant="secondary" onClick={() => navigate(`/player/rooms/${created.room.id}`)}>Open room</Button></div>}</Card>
   </Page>;
+}
+
+function RoomMemberPayment({ room, userId, onChanged }) {
+  const [booking, setBooking] = useState(null);
+  const [payment, setPayment] = useState(null);
+  const [method, setMethod] = useState('PAY_AT_VENUE');
+  const [instructions, setInstructions] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const shareFingerprint = JSON.stringify(room.paymentShares || []);
+  const load = useCallback(async () => {
+    if (!room.bookingId) return;
+    setLoading(true); setError('');
+    try {
+      const result = await apiRequest(`/bookings/${room.bookingId}`);
+      const details = result.booking || result;
+      setBooking(details);
+      const latest = (details.payments || [])
+        .filter(item => item.userId === userId && item.purpose === 'BOOKING_CONTRIBUTION')
+        .sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0))[0];
+      if (latest?.id) {
+        const paymentResult = await apiRequest(`/payments/${latest.id}`);
+        const fullPayment = paymentResult.payment || paymentResult;
+        setPayment(fullPayment); setMethod(fullPayment.method);
+      } else setPayment(null);
+    } catch (requestError) { setError(requestError.message); }
+    finally { setLoading(false); }
+  }, [room.bookingId, room.memberCount, shareFingerprint, userId]);
+  useEffect(() => {
+    load(); window.addEventListener('focus', load);
+    return () => window.removeEventListener('focus', load);
+  }, [load]);
+  const participant = booking?.participants?.find(item => item.userId === userId);
+  const sharePaisa = Number(participant?.sharePaisa ?? room.paymentShares?.find(item => item.userId === userId)?.amountPaisa ?? 0);
+  const amountDuePaisa = Number(participant?.contribution?.amountDuePaisa ?? sharePaisa);
+  const locked = payment && (
+    ['PROCESSING', 'PROOF_SUBMITTED', 'SUCCEEDED', 'REFUND_PENDING', 'REFUNDED'].includes(payment.status)
+    || (payment.method === 'ONLINE' && payment.status === 'PENDING' && Boolean(payment.providerReference || payment.checkoutUrl))
+    || payment.receipts?.some(receipt => ['SUBMITTED', 'APPROVED'].includes(receipt.status))
+  );
+  const settled = payment && ['SUCCEEDED', 'REFUND_PENDING', 'REFUNDED'].includes(payment.status);
+  const paymentNeedsRetry = payment && ['FAILED', 'CANCELLED', 'EXPIRED'].includes(payment.status);
+  const canChoose = sharePaisa > 0 && !locked && !settled;
+  const paymentChoiceMatches = payment && method === payment.method;
+  async function choosePayment() {
+    setBusy(true); setError(''); setNotice(''); setInstructions(null);
+    try {
+      const result = await apiRequest(`/bookings/${room.bookingId}/contributions`, { method: 'POST', body: { method } });
+      setPayment(result.payment || result); setNotice('Your payment method is saved for your current room share.');
+      await Promise.all([load(), onChanged()]);
+    } catch (requestError) { setError(requestError.message); }
+    finally { setBusy(false); }
+  }
+  async function startOnlinePayment() {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const result = await apiRequest(`/payments/${payment.id}/checkout`, { method: 'POST', body: {} });
+      if (result.checkoutUrl) { window.location.assign(result.checkoutUrl); return; }
+      setNotice(result.simulation ? 'Development simulation only; no real payment was made. Choose a simulation result below.' : 'The payment provider did not return a checkout link.');
+      await load();
+    } catch (requestError) { setError(requestError.message); }
+    finally { setBusy(false); }
+  }
+  async function simulatePayment(result) {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await apiRequest(`/payments/${payment.id}/simulate`, { method: 'POST', body: { result } });
+      setNotice(`Development payment simulation recorded: ${result}.`);
+      await Promise.all([load(), onChanged()]);
+    } catch (requestError) { setError(requestError.message); }
+    finally { setBusy(false); }
+  }
+  async function showInstructions() {
+    setBusy(true); setError('');
+    try {
+      const result = await apiRequest(`/bookings/${room.bookingId}/payment-instructions`);
+      setInstructions({ ...result, amountPaisa: payment?.amountPaisa ?? amountDuePaisa });
+    } catch (requestError) { setError(requestError.message); }
+    finally { setBusy(false); }
+  }
+  async function submitReceipt(event) {
+    event.preventDefault();
+    const form = event.currentTarget; const file = form.elements.receipt.files?.[0];
+    if (!file || !payment?.id) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await uploadPaymentReceipt(payment.id, file);
+      setNotice('Receipt submitted for venue review. Payment remains pending until the vendor approves it.');
+      form.reset(); await Promise.all([load(), onChanged()]);
+    } catch (requestError) { setError(requestError.message); }
+    finally { setBusy(false); }
+  }
+  if (!room.bookingId || Number(room.totalCostPaisa) <= 0) return null;
+  return <section className="room-payment-plan room-member-payment" aria-labelledby="your-room-payment-title">
+    <p className="account-kicker">YOUR CONTRIBUTION</p><h3 id="your-room-payment-title">Your room payment</h3>
+    {loading && !booking ? <p>Loading your current share…</p> : <p>Your share is <strong>{money(sharePaisa)}</strong>. It changes when players join or leave until checkout starts, a transfer receipt is submitted, or payment is collected.</p>}
+    {error && <p role="alert" className="form-message form-message-error">{error}</p>}
+    {sharePaisa > 0 && <>
+      <label>Choose how you want to pay<select value={method} disabled={!canChoose || busy || loading} onChange={event => setMethod(event.target.value)}><option value="PAY_AT_VENUE">Pay at venue</option><option value="ONLINE">Online payment</option><option value="BANK_TRANSFER">Bank transfer</option></select></label>
+      {canChoose && (!payment || payment.method !== method || paymentNeedsRetry) && <Button type="button" disabled={busy || loading} onClick={choosePayment}>{busy ? 'Saving…' : !payment ? 'Save payment method' : payment.method !== method ? 'Change payment method' : 'Start a new payment attempt'}</Button>}
+      {payment && <p><strong>{label(payment.method)}</strong> · {label(payment.status)} · {money(payment.amountPaisa)}</p>}
+      {paymentChoiceMatches && payment.method === 'PAY_AT_VENUE' && payment.status === 'DUE_AT_VENUE' && <p className="feature-note">Pay your share directly to the venue. It remains due until the vendor records payment.</p>}
+      {paymentChoiceMatches && payment.method === 'ONLINE' && payment.status === 'PENDING' && <div className="button-row"><Button type="button" disabled={busy} onClick={startOnlinePayment}>Continue to online checkout</Button>{payment.simulation && <><Button type="button" variant="secondary" disabled={busy} onClick={() => simulatePayment('succeeded')}>Simulate success</Button><Button type="button" variant="secondary" disabled={busy} onClick={() => simulatePayment('failed')}>Simulate failure</Button></>}</div>}
+      {paymentChoiceMatches && payment.method === 'BANK_TRANSFER' && ['AWAITING_TRANSFER', 'REJECTED'].includes(payment.status) && <>
+        <div className="button-row"><Button type="button" variant="secondary" disabled={busy} onClick={showInstructions}>View bank instructions</Button></div>
+        {instructions && <div className="feature-note bank-instructions"><dl className="feature-dl">{[['Bank', instructions.bankName], ['Account title', instructions.accountTitle], ['IBAN', instructions.iban], ['Account number', instructions.accountNumber], ['Amount', money(instructions.amountPaisa)]].filter(([, value]) => value).map(([name, value]) => <Fragment key={name}><dt>{name}</dt><dd>{value}</dd></Fragment>)}</dl>{instructions.instructions && <p>{instructions.instructions}</p>}</div>}
+        <form className="receipt-form" onSubmit={submitReceipt}><label>Transfer receipt (PDF, JPG, or PNG, maximum 5 MB)<input name="receipt" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required /></label><Button type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit receipt'}</Button></form>
+      </>}
+      {payment?.status === 'PROOF_SUBMITTED' && <p className="feature-note">Your bank transfer receipt is waiting for the vendor to review it.</p>}
+      {payment?.status === 'SUCCEEDED' && <p className="feature-note">Your share has been paid.</p>}
+      {payment?.status === 'REFUND_PENDING' && <p className="feature-note">The vendor has started a refund for this contribution.</p>}
+      {payment?.status === 'REFUNDED' && <p className="feature-note">This contribution has been refunded.</p>}
+    </>}
+    {notice && <p role="status" className="form-message form-message-success">{notice}</p>}
+  </section>;
 }
 
 export function RoomDetailPage() {
@@ -279,11 +399,12 @@ export function RoomDetailPage() {
   }
   return <Page title={room?.title || 'Room details'} subtitle="Membership, capacity, court reservations and invite rules come from the server." actions={<Button variant="secondary" onClick={() => Promise.all([roomData.load(), mineData.load()])}>Refresh</Button>}>
     {error && <div role="alert" className="form-message form-message-error">{error}</div>}{notice && <div role="status" className="form-message form-message-success">{notice}</div>}
-    {roomData.loading ? <Card className="feature-card">Loading room…</Card> : roomData.error ? <Card className="feature-card"><h2>Private room invite</h2><p>This room may be private. Enter the invite code shared by its host to request access.</p><form className="inline-form" onSubmit={event => { event.preventDefault(); action(`/game-rooms/${roomId}/join`, 'POST', { inviteCode: inviteCode.trim() }); }}><label>Private invite code<input value={inviteCode} onChange={event => setInviteCode(event.target.value)} minLength="20" maxLength="100" required /></label><Button type="submit" disabled={busy}>{busy ? 'Joining…' : 'Join with invite code'}</Button></form></Card> : room && <Card className="feature-card"><p>{room.sport?.name} · {label(room.visibility)} · {label(room.status)}</p><h2>{room.title}</h2><p>{room.locationLabel} · {dateTime(room.startsAt)} to {dateTime(room.endsAt)}</p><p>{room.memberCount}/{room.capacity} players · {money(room.perPlayerSharePaisa)} per player</p>{room.venue && <p>Venue: {room.venue.name} · {room.court?.name || 'No court reserved'}</p>}<p>Payment: {label(room.paymentMode)}</p>
+    {roomData.loading ? <Card className="feature-card">Loading room…</Card> : roomData.error ? <Card className="feature-card"><h2>Private room invite</h2><p>This room may be private. Enter the invite code shared by its host to request access.</p><form className="inline-form" onSubmit={event => { event.preventDefault(); action(`/game-rooms/${roomId}/join`, 'POST', { inviteCode: inviteCode.trim() }); }}><label>Private invite code<input value={inviteCode} onChange={event => setInviteCode(event.target.value)} minLength="20" maxLength="100" required /></label><Button type="submit" disabled={busy}>{busy ? 'Joining…' : 'Join with invite code'}</Button></form></Card> : room && <Card className="feature-card"><p>{room.sport?.name} · {label(room.visibility)} · {label(room.status)}</p><h2>{room.title}</h2><p>{room.locationLabel} · {dateTime(room.startsAt)} to {dateTime(room.endsAt)}</p><p>{room.memberCount}/{room.capacity} players · {money(room.perPlayerSharePaisa)} average current share / player</p>{room.venue && <p>Venue: {room.venue.name} · {room.court?.name || 'No court reserved'}</p>}<p>Payment options: each joined player chooses their own method.</p>
       {member ? <div className="button-row">{editable && <Button variant="secondary" disabled={busy || editing} onClick={() => setEditing(true)}>Edit room</Button>}{host ? (['OPEN', 'FULL'].includes(room.status) && <Button variant="quiet" className="bk-danger" disabled={busy} onClick={closeRoom}>Close room</Button>) : <Button variant="secondary" disabled={busy} onClick={leaveRoom}>Leave room</Button>}<Button onClick={openChat} disabled={busy}>{busy ? 'Opening…' : 'Open room chat'}</Button></div> : room.visibility === 'PRIVATE' ? <form className="inline-form" onSubmit={event => { event.preventDefault(); action(`/game-rooms/${roomId}/join`, 'POST', { inviteCode: inviteCode.trim() }); }}><label>Private invite code<input value={inviteCode} onChange={event => setInviteCode(event.target.value)} minLength="20" maxLength="100" required /></label><Button type="submit" disabled={busy || closedOrFull}>{busy ? 'Joining…' : 'Join with invite code'}</Button></form> : <Button disabled={busy || closedOrFull} onClick={() => action(`/game-rooms/${roomId}/join`)}>{busy ? 'Joining…' : closedOrFull ? 'Room full or closed' : 'Join room'}</Button>}
       {editing && editable && <RoomEditor room={room} onCancel={() => setEditing(false)} onSaved={async result => { setEditing(false); setNotice(result.inviteCode ? `Room updated. It is now private: share this invite code: ${result.inviteCode}` : 'Room updated. Players in the room were notified.'); await Promise.all([roomData.load(), mineData.load()]); }} />}
       {room.visibility === 'PRIVATE' && host && <Button variant="secondary" disabled={busy} onClick={() => action(`/game-rooms/${roomId}/invite`)}>Generate or rotate invite code</Button>}
-      {!!room.paymentShares?.length && <section className="room-payment-plan" aria-labelledby="room-payment-title"><div className="room-payment-heading"><div><p className="account-kicker">GROUP COSTS</p><h3 id="room-payment-title">Room share plan</h3></div><div><small>Venue total</small><strong>{money(room.totalCostPaisa)}</strong></div></div><p>Each seat has a server-calculated share. Court-hosted room shares are due at the venue.</p><div className="room-share-list">{room.paymentShares.map(share => { const player = room.members?.find(item => item.seatIndex === share.seatIndex); return <div className="room-share-row" key={share.id || share.seatIndex}><span><strong>{player?.name || (share.userId ? 'Joined player' : `Open seat ${share.seatIndex + 1}`)}</strong><small>{label(share.status)}</small></span><strong>{money(share.amountPaisa)}</strong></div>; })}</div></section>}
+      {member && room.bookingId && <RoomMemberPayment room={room} userId={user.id} onChanged={() => Promise.all([roomData.load(), mineData.load()])} />}
+      {!!room.paymentShares?.length && <section className="room-payment-plan" aria-labelledby="room-payment-title"><div className="room-payment-heading"><div><p className="account-kicker">GROUP COSTS</p><h3 id="room-payment-title">Room share plan</h3></div><div><small>Venue total</small><strong>{money(room.totalCostPaisa)}</strong></div></div><p>These shares are split across players who have joined. Each player selects a payment method for their own share.</p><div className="room-share-list">{room.paymentShares.map(share => { const player = room.members?.find(item => item.seatIndex === share.seatIndex); return <div className="room-share-row" key={share.id || share.seatIndex}><span><strong>{player?.name || 'Joined player'}</strong><small>{label(share.status)}</small></span><strong>{money(share.amountPaisa)}</strong></div>; })}</div></section>}
     </Card>}
   </Page>;
 }
