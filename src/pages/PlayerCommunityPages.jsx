@@ -333,9 +333,11 @@ function RoomMemberPayment({ room, userId, onChanged }) {
     if (!file || !payment?.id) return;
     setBusy(true); setError(''); setNotice('');
     try {
-      await uploadPaymentReceipt(payment.id, file);
+      const result = await uploadPaymentReceipt(payment.id, file);
+      const submittedPayment = result.payment || result;
+      setPayment(submittedPayment);
       setNotice('Receipt submitted for venue review. Payment remains pending until the vendor approves it.');
-      form.reset(); await Promise.all([load(), onChanged()]);
+      form.reset();
     } catch (requestError) { setError(requestError.message); }
     finally { setBusy(false); }
   }
@@ -355,6 +357,7 @@ function RoomMemberPayment({ room, userId, onChanged }) {
         {instructions && <div className="feature-note bank-instructions"><dl className="feature-dl">{[['Bank', instructions.bankName], ['Account title', instructions.accountTitle], ['IBAN', instructions.iban], ['Account number', instructions.accountNumber], ['Amount', money(instructions.amountPaisa)]].filter(([, value]) => value).map(([name, value]) => <Fragment key={name}><dt>{name}</dt><dd>{value}</dd></Fragment>)}</dl>{instructions.instructions && <p>{instructions.instructions}</p>}</div>}
         <form className="receipt-form" onSubmit={submitReceipt}><label>Transfer receipt (PDF, JPG, or PNG, maximum 5 MB)<input name="receipt" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required /></label><Button type="submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit receipt'}</Button></form>
       </>}
+      {payment?.receipts?.length > 0 && <ul className="receipt-submission-list" aria-label="Submitted transfer receipts">{payment.receipts.map(receipt => <li key={receipt.id}><strong>{receipt.fileName}</strong><span>{label(receipt.status)}{receipt.submittedAt ? ` · ${new Date(receipt.submittedAt).toLocaleString()}` : ''}</span>{receipt.rejectionReason && <small>Vendor feedback: {receipt.rejectionReason}</small>}</li>)}</ul>}
       {payment?.status === 'PROOF_SUBMITTED' && <p className="feature-note">Your bank transfer receipt is waiting for the vendor to review it.</p>}
       {payment?.status === 'SUCCEEDED' && <p className="feature-note">Your share has been paid.</p>}
       {payment?.status === 'REFUND_PENDING' && <p className="feature-note">The vendor has started a refund for this contribution.</p>}
