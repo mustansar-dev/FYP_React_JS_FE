@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import WorkspaceFrame from '../components/WorkspaceFrame';
 import { Button, Card } from '../components/ui';
@@ -31,9 +31,13 @@ export default function PlayerTournamentDetailPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const loadVersion = useRef(0);
+  const receiptUploadInProgress = useRef(false);
 
-  const load = useCallback(async () => {
-    setLoading(true); setError('');
+  const load = useCallback(async ({ silent = false } = {}) => {
+    const version = ++loadVersion.current;
+    if (!silent) setLoading(true);
+    setError('');
     try {
       const [detail, teamResult, chats, standings] = await Promise.all([
         apiRequest(`/tournaments/${tournamentId}`, { auth: false }),
@@ -41,6 +45,7 @@ export default function PlayerTournamentDetailPage() {
         apiRequest('/conversations'),
         apiRequest(`/tournaments/${tournamentId}/leaderboard`, { auth: false }),
       ]);
+      if (version !== loadVersion.current) return;
       setTournament(detail); setTeam(teamResult); setConversations(Array.isArray(chats) ? chats : []); setLeaderboard(Array.isArray(standings) ? standings : []);
       setPayment(teamResult?.activePayment || null);
       setPaymentMethod(teamResult?.activePayment?.method || 'ONLINE');
@@ -48,14 +53,18 @@ export default function PlayerTournamentDetailPage() {
       setMemberNames((teamResult?.participant?.teamMemberNames || []).join('\n'));
       if (teamResult?.activePayment?.method === 'BANK_TRANSFER') {
         const details = await apiRequest(`/tournaments/${tournamentId}/payment-instructions`);
-        setInstructions(details);
+        if (version === loadVersion.current) setInstructions(details);
       } else setInstructions(null);
-    } catch (requestError) { setError(requestError.message); }
-    finally { setLoading(false); }
+    } catch (requestError) { if (version === loadVersion.current) setError(requestError.message); }
+    finally { if (version === loadVersion.current && !silent) setLoading(false); }
   }, [tournamentId]);
   useEffect(() => {
     load();
-    const onFocus = () => { if (document.visibilityState === 'visible') load(); };
+    // Returning from the file chooser also focuses the window. Refresh silently so the
+    // tournament card and its selected file input stay mounted while a receipt is chosen.
+    const onFocus = () => {
+      if (document.visibilityState === 'visible' && !receiptUploadInProgress.current) load({ silent: true });
+    };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [load]);
@@ -117,12 +126,26 @@ export default function PlayerTournamentDetailPage() {
   }
 
   async function uploadReceipt(event) {
-    event.preventDefault(); const file = event.currentTarget.elements.receipt.files?.[0];
+    event.preventDefault();
+    const form = event.currentTarget;
+    const file = form.elements.receipt.files?.[0];
     if (!activePayment?.id || !file) return;
+    const uploadVersion = ++loadVersion.current;
+    receiptUploadInProgress.current = true;
     setBusy(true); setError(''); setNotice('');
-    try { await uploadPaymentReceipt(activePayment.id, file); setNotice('Receipt submitted for vendor review. Payment is still pending until the vendor approves it.'); event.currentTarget.reset(); await load(); }
+    try {
+      const result = await uploadPaymentReceipt(activePayment.id, file);
+      if (uploadVersion !== loadVersion.current) return;
+      setPayment(result.payment || {
+        ...activePayment,
+        status: 'PROOF_SUBMITTED',
+        receipts: [{ fileName: file.name, status: 'SUBMITTED', submittedAt: new Date().toISOString() }],
+      });
+      setNotice('Receipt submitted for vendor review. Payment is still pending until the vendor approves it.');
+      form.reset();
+    }
     catch (requestError) { setError(requestError.message); }
-    finally { setBusy(false); }
+    finally { receiptUploadInProgress.current = false; setBusy(false); }
   }
 
   async function simulate(result) {
@@ -160,7 +183,7 @@ export default function PlayerTournamentDetailPage() {
 
   return <WorkspaceFrame role="player"><section className="feature-page">
     <Link className="back-link" to="/player/tournaments">← Tournaments</Link>
-    <div className="feature-heading"><div><p className="account-kicker">Tournament registration</p><h1>{tournament?.title || 'Tournament details'}</h1><p className="account-subtitle">Registration counts, payment and standings refresh from PlaySpot.</p></div><Button variant="secondary" onClick={load} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</Button></div>
+    <div className="feature-heading"><div><p className="account-kicker">Tournament registration</p><h1>{tournament?.title || 'Tournament details'}</h1><p className="account-subtitle">Registration counts, payment and standings refresh from PlaySpot.</p></div><Button variant="secondary" onClick={load} disabled={loading || busy}>{loading ? 'Refreshing…' : 'Refresh'}</Button></div>
     {(error) && <div role="alert" className="form-message form-message-error">{error}</div>}{notice && <div role="status" className="form-message form-message-success">{notice}</div>}
     {loading ? <Card className="feature-card">Loading tournament…</Card> : tournament && <div className="feature-columns">
       <Card className="feature-card"><p className="icon-line"><SportLabel sport={tournament.sport} /> · {tournament.venue?.name} · {label(tournament.status)}</p><h2>{tournament.title}</h2>{tournament.status === 'ACTIVE' && <p className="feature-note">This tournament is in progress. Registration closed at the start time.</p>}{tournament.status === 'COMPLETED' && <p className="feature-note">This tournament is completed{tournament.winnerTeamName ? ` · Winner: ${tournament.winnerTeamName}` : ''}.</p>}<p>{dateTime(tournament.startsAt)} · {registrations}/{tournament.maxTeams} teams · {Math.max(0, Number(tournament.maxTeams) - registrations)} spots left</p><p>Team size {teamSize} · {money(tournament.entryFeePerPlayerPaisa)} per player · Total team fee {money(teamTotalPaisa)}</p>
@@ -173,6 +196,7 @@ export default function PlayerTournamentDetailPage() {
             {activePayment?.method === 'ONLINE' && activePayment.provider === 'DEVELOPMENT_MOCK' && ['PENDING', 'FAILED', 'CANCELLED'].includes(activePayment.status) && <div className="button-row"><Button type="button" variant="secondary" disabled={busy} onClick={() => simulate('succeeded')}>Simulate success (development)</Button><Button type="button" variant="secondary" disabled={busy} onClick={() => simulate('failed')}>Simulate failure</Button></div>}
             {activePayment?.method === 'PAY_AT_VENUE' && <p className="feature-note">Payment remains due until the vendor records collection.</p>}
             {activePayment?.method === 'BANK_TRANSFER' && instructions && <div className="feature-note"><h4>{instructions.bankName}</h4><p>Account title · {instructions.accountTitle}</p>{instructions.iban && <p>IBAN · {instructions.iban}</p>}{instructions.accountNumber && <p>Account number · {instructions.accountNumber}</p>}{instructions.instructions && <p>{instructions.instructions}</p>}<Button type="button" variant="secondary" onClick={shareBankDetails}>Share bank details on WhatsApp</Button></div>}
+            {activePayment?.method === 'BANK_TRANSFER' && activePayment.status === 'PROOF_SUBMITTED' && <div className="feature-note" role="status"><strong>Receipt submitted · awaiting vendor review</strong>{activePayment.receipts?.[0]?.fileName && <p>{activePayment.receipts[0].fileName}</p>}</div>}
             {activePayment?.method === 'BANK_TRANSFER' && ['AWAITING_TRANSFER', 'REJECTED'].includes(activePayment.status) && <form className="receipt-form" onSubmit={uploadReceipt}><label>Upload transfer receipt (PDF, JPG or PNG, max 5 MB)<input type="file" name="receipt" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required /></label><Button type="submit" disabled={busy}>{busy ? 'Uploading…' : 'Submit receipt'}</Button></form>}
           </section>}
         </> : canRegister ? <form className="feature-form" onSubmit={register}><h2>Register your team</h2><label>Team name<input value={teamName} onChange={event => setTeamName(event.target.value)} maxLength="120" required /></label>{teamSize > 1 && <label>Teammate names (one per line; {teamSize - 1} required)<textarea rows="4" value={memberNames} onChange={event => setMemberNames(event.target.value)} required /></label>}{teamTotalPaisa > 0 && <label className="form-span">Payment method<select value={paymentMethod} onChange={event => setPaymentMethod(event.target.value)}><option value="ONLINE">Online checkout</option><option value="PAY_AT_VENUE">Pay at venue</option><option value="BANK_TRANSFER">Bank transfer</option></select></label>}<p className="feature-note form-span">The server confirms the team registration and creates the selected payment method. Team entry payment is based on all players in the team.</p><Button type="submit" className="form-span" disabled={busy || !canRegister}>{busy ? 'Registering team…' : 'Register team'}</Button></form> : <p className="feature-note">{tournament.status === 'UPCOMING' ? 'Registration is closed or the tournament has reached its team limit.' : 'Registration is closed for this tournament.'}</p>}
