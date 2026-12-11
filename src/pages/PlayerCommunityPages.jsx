@@ -18,10 +18,18 @@ const dateInZone = timeZone => new Intl.DateTimeFormat('en-CA', { timeZone: time
 
 function useData(path, fallback = null) {
   const [data, setData] = useState(fallback); const [error, setError] = useState(''); const [loading, setLoading] = useState(true);
-  const load = useCallback(async () => { setLoading(true); setError(''); try { setData(await apiRequest(path)); } catch (requestError) { setError(requestError.message); } finally { setLoading(false); } }, [path]);
+  const load = useCallback(async (silent = false) => {
+    const backgroundRefresh = silent === true;
+    if (!backgroundRefresh) { setLoading(true); setError(''); }
+    try { setData(await apiRequest(path)); }
+    catch (requestError) { if (!backgroundRefresh) setError(requestError.message); }
+    finally { if (!backgroundRefresh) setLoading(false); }
+  }, [path]);
   useEffect(() => {
     load();
-    const onFocus = () => { if (document.visibilityState === 'visible') load(); };
+    // Refresh in the background on focus. Replacing the room card with a loading
+    // state here unmounts a selected file input when the native picker closes.
+    const onFocus = () => { if (document.visibilityState === 'visible') load(true); };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [load]);
